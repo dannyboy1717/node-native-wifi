@@ -1,3 +1,6 @@
 .env
 node_modules
+native/build
+native/build_swift
+native/node_modules
 !.log
