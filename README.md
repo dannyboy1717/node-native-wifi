@@ -116,7 +116,7 @@ wifi.getCurrentConnections((error, currentConnections) => {
     // you may have several connections
     [
         {
-            iface: '...', // network interface used for the connection, not available on macOS
+            iface: '...', // network interface used for the connection
             ssid: '...',
             bssid: '...',
             mac: '...', // equals to bssid (for retrocompatibility)
@@ -169,10 +169,27 @@ Windows:
 
 - netsh 
 
-MacOS:
+MacOS (11 Big Sur or later):
 
-- airport
-- networksetup
+- CoreWLAN, through a native addon (`npm run build:native`), for `scan` and `getCurrentConnections`
+- networksetup, for `connect` and `deleteConnection`
+
+### macOS and Location Services
+
+Since macOS 14 Sonoma, macOS hides Wi-Fi network names (SSID and BSSID) from any app without Location Services permission. For a Node.js process that permission belongs to the app that started it: Terminal, your IDE, or your Electron app.
+
+When every network comes back without a name, `scan` and `getCurrentConnections` reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`. The error also carries:
+
+- `networks`: the results with empty `ssid`, `bssid` and `mac` (channel, frequency, signal and security are still filled in)
+- `locationAuthorization`: `{ status, servicesEnabled }`, where `status` is `'notDetermined'`, `'restricted'`, `'denied'` or `'authorized'`
+
+```javascript
+wifi.scan().catch(error => {
+  if (error.code === 'WIFI_LOCATION_PERMISSION') {
+    console.log('Names hidden by macOS, signal data only:', error.networks);
+  }
+});
+```
 
 ## Contribute
 

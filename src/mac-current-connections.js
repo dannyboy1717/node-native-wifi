@@ -1,9 +1,20 @@
-const execute = require('./utils/executer');
 const promiser = require('./utils/promiser');
-const command = require('./macOS/current-connections/command.js');
-const parse = require('./macOS/current-connections/parser');
+const { getNative, locationAuthorization } = require('./macOS/native');
+const {
+  transformConnection,
+  isRedacted,
+  locationPermissionError
+} = require('./macOS/native-transform');
 
-const currentConnectionWifi = config =>
-  execute(command(config)).then(output => parse(output));
+const currentConnectionsWifi = config =>
+  Promise.resolve()
+    .then(() => getNative().currentConnections(config.iface || null))
+    .then(connections => {
+      const result = connections.map(transformConnection);
+      if (isRedacted(connections)) {
+        throw locationPermissionError(result, locationAuthorization());
+      }
+      return result;
+    });
 
-module.exports = promiser(currentConnectionWifi);
+module.exports = promiser(currentConnectionsWifi);
