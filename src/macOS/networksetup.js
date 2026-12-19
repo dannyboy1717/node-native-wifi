@@ -1,0 +1,51 @@
+// connect and deleteConnection go through networksetup, which needs an
+// interface name. Ask CoreWLAN for the default one, since Wi-Fi is not en0
+// on every Mac, and fall back to en0 if the native module is unavailable.
+
+const { getNative } = require('./native');
+
+const NETWORKSETUP = '/usr/sbin/networksetup';
+
+const interfaceName = config => {
+  if (config.iface) return config.iface;
+  try {
+    return getNative().defaultInterfaceName() || 'en0';
+  } catch (e) {
+    return 'en0';
+  }
+};
+
+const connectCommand = (iface, accessPoint) => ({
+  cmd: NETWORKSETUP,
+  args: ['-setairportnetwork', iface, accessPoint.ssid, accessPoint.password]
+});
+
+const deleteCommand = (iface, accessPoint) => ({
+  cmd: NETWORKSETUP,
+  args: ['-removepreferredwirelessnetwork', iface, accessPoint.ssid]
+});
+
+// networksetup exits 0 even when joining fails, and on success it prints
+// nothing, so any output is the failure message ("Could not find network
+// ...", "Failed to join network ...").
+const parseConnect = stdout => {
+  const message = (stdout || '').trim();
+  if (message) throw new Error(message);
+};
+
+const parseDelete = stdout => {
+  if (
+    stdout &&
+    stdout.includes('was not found in the preferred networks list')
+  ) {
+    throw new Error(stdout.trim());
+  }
+};
+
+module.exports = {
+  interfaceName,
+  connectCommand,
+  deleteCommand,
+  parseConnect,
+  parseDelete
+};

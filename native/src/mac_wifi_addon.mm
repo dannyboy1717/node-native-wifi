@@ -3,6 +3,8 @@
 // Exports:
 //   scan(iface?: string): Promise<NativeNetwork[]>
 //   currentConnections(iface?: string): Promise<NativeConnection[]>
+//   disconnect(iface?: string): void
+//   defaultInterfaceName(): string | null
 //   locationAuthorization(): { status: string, servicesEnabled: boolean }
 //
 // Since macOS 14, CoreWLAN returns nil for SSID and BSSID unless the
@@ -292,6 +294,30 @@ Napi::Value CurrentConnections(const Napi::CallbackInfo &info) {
     return promise;
 }
 
+// Leaves the current network. Saved networks are kept, so macOS may rejoin
+// one later on its own.
+Napi::Value Disconnect(const Napi::CallbackInfo &info) {
+    Napi::Env env = info.Env();
+    @autoreleasepool {
+        NSError *error = nil;
+        CWInterface *iface = findInterface(ifaceArg(info), &error);
+        if (iface == nil) {
+            NAPI_THROW(Napi::Error::New(env, errorMessage(error)), env.Undefined());
+        }
+        [iface disassociate];
+    }
+    return env.Undefined();
+}
+
+// BSD name of the default Wi-Fi interface (en0 on most Macs, but not all).
+Napi::Value DefaultInterfaceName(const Napi::CallbackInfo &info) {
+    Napi::Env env = info.Env();
+    @autoreleasepool {
+        CWInterface *iface = [[CWWiFiClient sharedWiFiClient] interface];
+        return optionalString(env, iface ? toStd(iface.interfaceName) : std::nullopt);
+    }
+}
+
 // Location permission of the responsible process (the app that launched
 // Node: Terminal, an IDE, an Electron app). Read-only: never prompts.
 Napi::Value LocationAuthorization(const Napi::CallbackInfo &info) {
@@ -321,6 +347,8 @@ Napi::Value LocationAuthorization(const Napi::CallbackInfo &info) {
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
     exports.Set("scan", Napi::Function::New(env, Scan));
     exports.Set("currentConnections", Napi::Function::New(env, CurrentConnections));
+    exports.Set("disconnect", Napi::Function::New(env, Disconnect));
+    exports.Set("defaultInterfaceName", Napi::Function::New(env, DefaultInterfaceName));
     exports.Set("locationAuthorization", Napi::Function::New(env, LocationAuthorization));
     return exports;
 }

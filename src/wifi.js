@@ -1,94 +1,50 @@
-const windowsConnect = require('./windows-connect.js');
-const windowsScan = require('./windows-scan.js');
-const windowsDisconnect = require('./windows-disconnect.js');
-const windowsGetCurrentConnections = require('./windows-current-connections');
-const linuxConnect = require('./linux-connect');
-const linuxDisconnect = require('./linux-disconnect');
-const linuxDelete = require('./linux-delete');
-const linuxGetCurrentConnections = require('./linux-current-connections');
-const linuxScan = require('./linux-scan.js');
-const macConnect = require('./mac-connect.js');
-const macScan = require('./mac-scan.js');
-const macDelete = require('./mac-delete');
-const macGetCurrentConnections = require('./mac-current-connections');
+const promiser = require('./utils/promiser');
 
-const config = {
-  debug: false,
-  iface: null
+const FUNCTIONS = [
+  'scan',
+  'connect',
+  'disconnect',
+  'deleteConnection',
+  'getCurrentConnections'
+];
+
+// Required on demand, so a platform's modules only load on that platform.
+const PLATFORMS = {
+  darwin: () => require('./macOS'),
+  linux: () => require('./linux'),
+  win32: () => require('./windows')
 };
 
-function init(options) {
-  if (options && options.debug) {
-    config.debug = options.debug;
-  }
+const notAvailable = () => {
+  throw new Error('ERROR : not available for this OS');
+};
 
-  if (options && options.iface) {
-    config.iface = options.iface;
-  }
+const useInitBefore = () => {
+  throw new Error('ERROR : use init before');
+};
 
-  let scan = () => {
-    throw new Error('ERROR : not available for this OS');
-  };
-  let connect = () => {
-    throw new Error('ERROR : not available for this OS');
-  };
-  let disconnect = () => {
-    throw new Error('ERROR : not available for this OS');
-  };
-  let deleteConnection = () => {
-    throw new Error('ERROR : not available for this OS');
-  };
-  let getCurrentConnections = () => {
-    throw new Error('ERROR : not available for this OS');
+// Each function accepts an optional trailing callback and returns a promise
+// when none is given.
+function init(options = {}) {
+  const loadPlatform = PLATFORMS[process.platform];
+  if (!loadPlatform) {
+    throw new Error('ERROR : UNRECOGNIZED OS');
+  }
+  const platform = loadPlatform();
+
+  const config = {
+    debug: Boolean(options.debug),
+    iface: options.iface || null
   };
 
-  switch (process.platform) {
-    case 'linux':
-      connect = linuxConnect(config);
-      scan = linuxScan(config);
-      disconnect = linuxDisconnect(config);
-      deleteConnection = linuxDelete(config);
-      getCurrentConnections = linuxGetCurrentConnections(config);
-      break;
-    case 'darwin':
-      connect = macConnect(config);
-      scan = macScan(config);
-      deleteConnection = macDelete(config);
-      getCurrentConnections = macGetCurrentConnections(config);
-      break;
-    case 'win32':
-      connect = windowsConnect(config);
-      scan = windowsScan(config);
-      disconnect = windowsDisconnect(config);
-      getCurrentConnections = windowsGetCurrentConnections(config);
-      break;
-    default:
-      throw new Error('ERROR : UNRECOGNIZED OS');
-  }
-  exports.scan = scan;
-  exports.connect = connect;
-  exports.disconnect = disconnect;
-  exports.deleteConnection = deleteConnection;
-  exports.getCurrentConnections = getCurrentConnections;
+  FUNCTIONS.forEach(name => {
+    exports[name] = platform[name]
+      ? promiser(platform[name])(config)
+      : notAvailable;
+  });
 }
 
 exports.init = init;
-exports.scan = () => {
-  throw new Error('ERROR : use init before');
-};
-
-exports.connect = () => {
-  throw new Error('ERROR : use init before');
-};
-
-exports.disconnect = () => {
-  throw new Error('ERROR : use init before');
-};
-
-exports.getCurrentConnections = () => {
-  throw new Error('ERROR : use init before');
-};
-
-exports.deleteConnection = () => {
-  throw new Error('ERROR : use init before');
-};
+FUNCTIONS.forEach(name => {
+  exports[name] = useInitBefore;
+});

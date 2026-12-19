@@ -1,6 +1,8 @@
-const scan = require('./scan');
-const connect = require('./connect');
-const getCurrentConnections = require('./current-connections');
-const deleteConnection = require('./delete');
-
-module.exports = { scan, connect, getCurrentConnections, deleteConnection };
+// Every function takes the config from init() first and returns a promise.
+module.exports = {
+  scan: require('./scan'),
+  connect: require('./connect'),
+  disconnect: require('./disconnect'),
+  deleteConnection: require('./delete'),
+  getCurrentConnections: require('./current-connections')
+};

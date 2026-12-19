@@ -1,0 +1,4 @@
+$ nmcli --terse --fields active,ssid,bssid,mode,chan,freq,signal,security,wpa-flags,rsn-flags device wifi list
+no:Cafe\: Guest:AA\:BB\:CC\:DD\:EE\:01:Infra:6:2437 MHz:80:WPA2:(none):pair_ccmp group_ccmp psk
+no:back\\slash:AA\:BB\:CC\:DD\:EE\:02:Infra:36:5180 MHz:60:WPA2 WPA3:(none):pair_ccmp group_ccmp psk sae
+no:a\:b\:c:AA\:BB\:CC\:DD\:EE\:03:Infra:1:2412 MHz:40:(none):(none):(none)
