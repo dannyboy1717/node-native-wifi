@@ -192,7 +192,6 @@ const testConnection = async () => {
 
   const onInterrupt = () => {
     console.log('\nStopping. Reconnecting first...');
-    // eslint-disable-next-line no-process-exit
     const quit = () => process.exit(130);
     restoreConnection().then(quit, quit);
   };

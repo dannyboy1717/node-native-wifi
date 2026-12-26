@@ -28,8 +28,6 @@ body:
       options:
         - label: node API
           required: false
-        - label: CLI
-          required: false
   - type: dropdown
     id: operatingSystem
     attributes:

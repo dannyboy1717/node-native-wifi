@@ -14,7 +14,7 @@ try {
 const getNative = () => {
   if (loadError) {
     throw new Error(
-      'Native wifi module not available. Run "npm run build:native" to build it.\n' +
+      `The native Wi-Fi addon could not be loaded on ${process.platform}-${process.arch}.\n` +
         loadError.message
     );
   }

@@ -10,7 +10,7 @@ const interfaceName = config => {
   if (config.iface) return config.iface;
   try {
     return getNative().defaultInterfaceName() || 'en0';
-  } catch (e) {
+  } catch {
     return 'en0';
   }
 };

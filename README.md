@@ -153,10 +153,6 @@ wifi
 ```
 
 
-## Use as CLI
-
-`node-wifi` is also usable as a CLI tool with the library [node-wifi-cli](https://github.com/friedrith/node-wifi-cli).
-
 ## Platforms compatibility
 
 This project is tested with operating systems:
@@ -179,7 +175,7 @@ Windows:
 
 MacOS (11 Big Sur or later):
 
-- CoreWLAN, through a native addon (`npm run build:native`), for `scan` and `getCurrentConnections`
+- CoreWLAN, through a native addon included ready-built for Apple silicon and Intel, for `scan` and `getCurrentConnections`
 - networksetup, for `connect` and `deleteConnection`
 
 ### macOS and Location permission

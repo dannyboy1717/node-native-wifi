@@ -44,7 +44,7 @@ To keep the code base of commitlint neat and tidy the following rules apply to e
 - Favor micro library over swiss army knives (rimraf, ncp vs. fs-extra)
 - Be awesome
 
-> use commands `npm run eslint` and `npm run format` to be sure your code
+> use commands `npm run lint` and `npm run format` to be sure your code
 > respect coding rules.
 
 > You can also use `npm run format:fix` to fix prettier errors
@@ -81,6 +81,13 @@ improvement. You can launch tests using `npm run test`.
 If you fix a bug related to a parser, please provide a log of a command standard
 output. For example for a scan, use `node scripts/scan.js > file.log` (Linux) to generate a
 log file. Check unit tests for more details.
+
+## Native addon
+
+The macOS addon is in `native/`. Building it needs a Mac with the Xcode command line tools:
+
+- `npm run build:native` builds it for your Mac, to work on it. This build is used first when there is one.
+- `npm run prebuilds` builds the binaries that go in the package, for Apple silicon and Intel. `npm pack` refuses to run without them.
 
 ## Versioning
 

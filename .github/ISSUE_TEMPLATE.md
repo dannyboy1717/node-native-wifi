@@ -17,7 +17,6 @@
 ## Affected features
 
 - [ ] node API
-- [ ] cli
 
 ## Possible Solution
 
