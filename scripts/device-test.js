@@ -228,18 +228,7 @@ const testConnection = async () => {
   }
 };
 
-const main = async () => {
-  const launchedBy = process.env.__CFBundleIdentifier;
-  if (isMac && !readOnly && /anthropic|claude/i.test(launchedBy || '')) {
-    throw new Error(
-      'Run this from the Terminal app, not from inside Claude: macOS gives ' +
-        'Location permission to the app that started Node, and this test ' +
-        'disconnects Wi-Fi.'
-    );
-  }
-
-  wifi.init({ iface: process.env.WIFI_IFACE || null });
-
+const runTests = async () => {
   if (isMac) await testLocation();
   console.log('');
   await testNames();
@@ -253,18 +242,40 @@ const main = async () => {
     throw new Error('Resolved, but should have failed');
   });
   if (!readOnly) await testConnection();
+};
 
+const saveReport = () => {
   const report = {
     date: new Date().toISOString(),
     platform: process.platform,
     release: os.release(),
     arch: process.arch,
     node: process.version,
-    launchedBy,
+    launchedBy: process.env.__CFBundleIdentifier,
     steps
   };
   fs.writeFileSync(REPORT, `${JSON.stringify(report, null, 2)}\n`);
   console.log(`\nReport saved to ${REPORT}`);
+};
+
+const main = async () => {
+  const launchedBy = process.env.__CFBundleIdentifier;
+  if (isMac && !readOnly && /anthropic|claude/i.test(launchedBy || '')) {
+    throw new Error(
+      'Run this from the Terminal app, not from inside Claude: macOS gives ' +
+        'Location permission to the app that started Node, and this test ' +
+        'disconnects Wi-Fi.'
+    );
+  }
+
+  wifi.init({ iface: process.env.WIFI_IFACE || null });
+
+  // Saved whatever happens, so a run stopped at a prompt still leaves a report.
+  try {
+    await runTests();
+  } finally {
+    saveReport();
+  }
 };
 
 main().catch(error => {
