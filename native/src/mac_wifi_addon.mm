@@ -349,7 +349,9 @@ const char *authorizationName(CLAuthorizationStatus status) {
 
 // Reads, and optionally requests, the Location permission of the responsible
 // process: the app that launched Node, or the Electron app itself. macOS only
-// shows its dialog for an app that declares NSLocationUsageDescription.
+// shows its dialog for an app that declares NSLocationUsageDescription and,
+// with the hardened runtime or the App Sandbox, has the
+// com.apple.security.personal-information.location entitlement.
 //
 // Core Location delivers its answers through the run loop of the thread that
 // created the manager. Node never runs one, so this runs its own on the worker

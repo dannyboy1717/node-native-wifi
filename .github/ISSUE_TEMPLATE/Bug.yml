@@ -3,6 +3,10 @@ description: Create a report to help us improve node-wifi
 title: '[Bug]: unexpected behavior'
 labels: [Bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Network names missing on macOS, or a `WIFI_LOCATION_PERMISSION` error?** Check first that your app declares `NSLocationUsageDescription`, has the `com.apple.security.personal-information.location` entitlement if it uses the hardened runtime or the App Sandbox, and calls `wifi.requestLocationPermission()`. The README section "macOS and Location permission" explains each step.
   - type: textarea
     id: expectedBehavior
     attributes:

@@ -2,6 +2,8 @@
 
 <!--- Remember to follow CONTRIBUTING.md guidelines otherwise your issue will be closed -->
 
+<!--- Network names missing on macOS? Your app needs NSLocationUsageDescription, and the com.apple.security.personal-information.location entitlement if it uses the hardened runtime or the App Sandbox. See "macOS and Location permission" in the README. -->
+
 ## Expected Behavior
 
 <!--- If you're describing a bug, tell us what should happen -->

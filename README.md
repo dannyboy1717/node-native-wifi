@@ -42,6 +42,13 @@ We wish to be clear in saying that this module is inspired from [node-wifi-contr
 npm install node-wifi
 ```
 
+> **Building a macOS app, for example with Electron?** Your app needs both of these, or macOS hides every network name without showing a dialog or an error:
+>
+> - `NSLocationUsageDescription` in its `Info.plist`
+> - the `com.apple.security.personal-information.location` entitlement, if it uses the hardened runtime (every notarized app does) or the App Sandbox
+>
+> Then call `wifi.requestLocationPermission()` before scanning. See [macOS and Location permission](#macos-and-location-permission).
+
 ## Getting started
 
 ```javascript
@@ -54,6 +61,7 @@ wifi.init({
 });
 
 // Scan networks
+// On macOS, network names need Location permission: see "macOS and Location permission"
 wifi.scan((error, networks) => {
   if (error) {
     console.log(error);
