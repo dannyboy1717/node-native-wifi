@@ -3,3 +3,4 @@ node_modules
 native/build
 native/node_modules
 !.log
+device-test-report.json

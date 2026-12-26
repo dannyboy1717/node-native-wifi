@@ -5,21 +5,33 @@ const { percentageFromDB } = require('../utils/percentage-db');
 
 const LOCATION_PERMISSION_CODE = 'WIFI_LOCATION_PERMISSION';
 
+// CoreWLAN answers "supported" to a mixed mode for every network a client in
+// that mode could join: a WPA2-only network also reports WPA/WPA2 and
+// WPA3-Transition, and an open one reports OWE-Transition. Only the exact modes
+// say what the network offers. A mixed mode counts when it stands alone, as it
+// can for the current connection, which reports a single value.
+const MIXED_MODES = {
+  'WPA/WPA2': ['WPA', 'WPA2'],
+  'WPA3-Transition': ['WPA2', 'WPA3'],
+  'WPA/WPA2-Enterprise': ['WPA-Enterprise', 'WPA2-Enterprise'],
+  'OWE-Transition': ['OWE']
+};
+
 const toSecurityString = securities => {
-  const has = s => securities.includes(s);
+  const exact = securities.filter(security => !MIXED_MODES[security]);
+  const modes = exact.length
+    ? exact
+    : securities.reduce((all, mixed) => all.concat(MIXED_MODES[mixed]), []);
+  const has = security => modes.includes(security);
 
   if (has('WPA3-Enterprise')) return 'WPA3-Enterprise';
-  if (has('WPA2-Enterprise') || has('WPA/WPA2-Enterprise'))
-    return 'WPA2-Enterprise';
+  if (has('WPA2-Enterprise')) return 'WPA2-Enterprise';
   if (has('WPA-Enterprise')) return 'WPA-Enterprise';
 
-  if (has('WPA3'))
-    return has('WPA2') || has('WPA3-Transition') ? 'WPA2 WPA3' : 'WPA3';
-  if (has('WPA3-Transition')) return 'WPA2 WPA3';
-  if (has('WPA2')) return has('WPA') || has('WPA/WPA2') ? 'WPA WPA2' : 'WPA2';
-  if (has('WPA/WPA2')) return 'WPA WPA2';
-  if (has('WPA')) return 'WPA';
-  if (has('OWE') || has('OWE-Transition')) return 'OWE';
+  const personal = ['WPA', 'WPA2', 'WPA3'].filter(has);
+  if (personal.length) return personal.join(' ');
+
+  if (has('OWE')) return 'OWE';
   if (has('Dynamic-WEP')) return 'Dynamic-WEP';
   if (has('WEP')) return 'WEP';
   return 'NONE';

@@ -47,6 +47,17 @@ describe('networksetup commands', () => {
     });
   });
 
+  it.each([undefined, null])(
+    'leaves out the password for open networks (%s)',
+    password => {
+      expect(connectCommand('en0', { ssid: 'foo', password }).args).toEqual([
+        '-setairportnetwork',
+        'en0',
+        'foo'
+      ]);
+    }
+  );
+
   it('builds the delete command', () => {
     expect(deleteCommand('en2', { ssid: 'foo' })).toEqual({
       cmd: '/usr/sbin/networksetup',

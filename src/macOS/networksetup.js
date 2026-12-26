@@ -15,10 +15,14 @@ const interfaceName = config => {
   }
 };
 
-const connectCommand = (iface, accessPoint) => ({
-  cmd: NETWORKSETUP,
-  args: ['-setairportnetwork', iface, accessPoint.ssid, accessPoint.password]
-});
+const connectCommand = (iface, accessPoint) => {
+  const args = ['-setairportnetwork', iface, accessPoint.ssid];
+  // Open networks have none, and execFile would send the text "undefined".
+  if (accessPoint.password !== undefined && accessPoint.password !== null) {
+    args.push(accessPoint.password);
+  }
+  return { cmd: NETWORKSETUP, args };
+};
 
 const deleteCommand = (iface, accessPoint) => ({
   cmd: NETWORKSETUP,

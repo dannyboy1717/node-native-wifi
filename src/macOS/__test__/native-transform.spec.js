@@ -30,8 +30,16 @@ describe('toSecurityString', () => {
     [['WPA'], 'WPA'],
     [['WPA2'], 'WPA2'],
     [['WPA', 'WPA2'], 'WPA WPA2'],
-    [['WPA/WPA2', 'WPA2'], 'WPA WPA2'],
-    [['WPA/WPA2', 'WPA2', 'WPA3-Transition'], 'WPA2 WPA3'],
+    // Combinations CoreWLAN returns for real networks
+    [['none', 'OWE-Transition'], 'NONE'],
+    [['WPA/WPA2', 'WPA2', 'WPA3-Transition'], 'WPA2'],
+    [['WPA', 'WPA/WPA2', 'WPA2', 'WPA3-Transition'], 'WPA WPA2'],
+    [['WPA/WPA2', 'WPA2', 'WPA3', 'WPA3-Transition'], 'WPA2 WPA3'],
+    [['WPA3', 'WPA3-Transition'], 'WPA3'],
+    // A mixed mode on its own
+    [['WPA/WPA2'], 'WPA WPA2'],
+    [['WPA3-Transition'], 'WPA2 WPA3'],
+    [['OWE-Transition'], 'OWE'],
     [['WPA3'], 'WPA3'],
     [['WPA2', 'WPA3'], 'WPA2 WPA3'],
     [['OWE'], 'OWE'],
