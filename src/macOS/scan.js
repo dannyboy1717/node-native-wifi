@@ -11,7 +11,9 @@ const scan = config =>
     .then(networks => {
       const result = networks.map(transformNetwork);
       if (isRedacted(networks)) {
-        throw locationPermissionError(result, locationAuthorization());
+        return locationAuthorization().then(authorization => {
+          throw locationPermissionError(result, authorization);
+        });
       }
       return result;
     });

@@ -167,7 +167,7 @@ const testLocation = async () => {
   );
   await step(
     'location request',
-    () => getNative().requestLocationPermission(60),
+    () => wifi.requestLocationPermission(),
     result =>
       result.status === 'authorized' ? undefined : `Status: ${result.status}`
   );

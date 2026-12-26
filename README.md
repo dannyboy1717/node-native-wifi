@@ -174,22 +174,47 @@ MacOS (11 Big Sur or later):
 - CoreWLAN, through a native addon (`npm run build:native`), for `scan` and `getCurrentConnections`
 - networksetup, for `connect` and `deleteConnection`
 
-### macOS and Location Services
+### macOS and Location permission
 
-Since macOS 14 Sonoma, macOS hides Wi-Fi network names (SSID and BSSID) from any app without Location Services permission. For a Node.js process that permission belongs to the app that started it: Terminal, your IDE, or your Electron app.
+Since macOS 14 Sonoma, macOS only shows Wi-Fi network names (SSID and BSSID) to apps with Location permission. Your app declares why it needs it and decides when to ask:
 
-When every network comes back without a name, `scan` and `getCurrentConnections` reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`. The error also carries:
+1. Add `NSLocationUsageDescription` to the app's `Info.plist`. Its text appears in the macOS dialog.
+2. If the app uses the hardened runtime, as notarized apps do, or the App Sandbox, add the `com.apple.security.personal-information.location` entitlement.
+3. Call `wifi.requestLocationPermission()` when it makes sense to the user, then scan.
 
-- `networks`: the results with empty `ssid`, `bssid` and `mac` (channel, frequency, signal and security are still filled in)
-- `locationAuthorization`: `{ status, servicesEnabled }`, where `status` is `'notDetermined'`, `'restricted'`, `'denied'` or `'authorized'`
+For example, with electron-builder:
+
+```yaml
+mac:
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSLocationUsageDescription: Shows the names of nearby Wi-Fi networks.
+```
+
+Keep the entitlements your app already has, and add this one:
+
+```xml
+<key>com.apple.security.personal-information.location</key>
+<true/>
+```
 
 ```javascript
-wifi.scan().catch(error => {
-  if (error.code === 'WIFI_LOCATION_PERMISSION') {
-    console.log('Names hidden by macOS, signal data only:', error.networks);
-  }
-});
+const { status } = await wifi.requestLocationPermission();
+// 'authorized', 'denied', 'restricted', or 'notDetermined' if macOS showed no
+// dialog or the user has not answered within a minute.
+// Always 'notRequired' on Linux.
 ```
+
+macOS asks once. After that, this function resolves with the earlier answer, and the user can change it in System Settings > Privacy & Security > Location Services.
+
+A plain Node.js script uses the permission of the terminal that runs it. Terminal, for example, does not declare a reason for using location, so macOS never asks and names stay hidden.
+
+Without permission, `scan` and `getCurrentConnections` reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`. The error also carries:
+
+- `networks`: the results with empty `ssid`, `bssid` and `mac` (channel, frequency, signal and security are still filled in)
+- `locationAuthorization`: `{ status, servicesEnabled }`
 
 ## Contribute
 

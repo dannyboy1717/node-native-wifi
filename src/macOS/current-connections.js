@@ -11,7 +11,9 @@ const getCurrentConnections = config =>
     .then(connections => {
       const result = connections.map(transformConnection);
       if (isRedacted(connections)) {
-        throw locationPermissionError(result, locationAuthorization());
+        return locationAuthorization().then(authorization => {
+          throw locationPermissionError(result, authorization);
+        });
       }
       return result;
     });

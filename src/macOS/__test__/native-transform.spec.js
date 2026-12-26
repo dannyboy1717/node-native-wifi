@@ -169,6 +169,20 @@ describe('locationPermissionError', () => {
     expect(error.message).toContain('status: denied');
   });
 
+  it.each([
+    ['notDetermined', true, 'NSLocationUsageDescription'],
+    ['denied', true, 'System Settings'],
+    ['restricted', true, 'device policy'],
+    ['denied', false, 'switched off']
+  ])(
+    'explains status %s with services enabled %s',
+    (status, servicesEnabled, advice) => {
+      expect(
+        locationPermissionError([], { status, servicesEnabled }).message
+      ).toContain(advice);
+    }
+  );
+
   it('works without a location status', () => {
     expect(locationPermissionError([], undefined).message).toContain(
       'status: unknown'

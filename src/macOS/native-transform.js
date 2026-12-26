@@ -88,14 +88,33 @@ const transformConnection = conn => ({
 const isRedacted = networks =>
   networks.length > 0 && networks.every(net => !net.ssid && !net.bssid);
 
+const LOCATION_ADVICE = {
+  notDetermined:
+    'The app has not been given an answer yet: declare ' +
+    'NSLocationUsageDescription in its Info.plist, then call ' +
+    'wifi.requestLocationPermission(). In a terminal, the terminal is the ' +
+    'app: Terminal, for one, does not declare it, so macOS never asks.',
+  denied:
+    'The user can allow it in System Settings > Privacy & Security > ' +
+    'Location Services.',
+  restricted: 'A device policy prevents it on this Mac.'
+};
+
 const locationPermissionError = (networks, authorization) => {
   const status = authorization ? authorization.status : 'unknown';
+  const advice =
+    authorization && !authorization.servicesEnabled
+      ? 'Location Services are switched off for this Mac.'
+      : LOCATION_ADVICE[status];
   const error = new Error(
-    'macOS is hiding Wi-Fi network names (SSID and BSSID) because the app ' +
-      'running Node.js does not have Location Services permission ' +
-      `(status: ${status}). Allow it for that app (Terminal, your IDE, your ` +
-      'Electron app) in System Settings > Privacy & Security > Location ' +
-      'Services. The redacted results are on error.networks.'
+    [
+      'macOS hides Wi-Fi network names (SSID and BSSID) from apps without ' +
+        `Location permission (status: ${status}).`,
+      advice,
+      'The results without names are on error.networks.'
+    ]
+      .filter(Boolean)
+      .join(' ')
   );
   error.code = LOCATION_PERMISSION_CODE;
   error.networks = networks;

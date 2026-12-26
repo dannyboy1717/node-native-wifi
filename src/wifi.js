@@ -5,7 +5,8 @@ const FUNCTIONS = [
   'connect',
   'disconnect',
   'deleteConnection',
-  'getCurrentConnections'
+  'getCurrentConnections',
+  'requestLocationPermission'
 ];
 
 // Required on demand, so a platform's modules only load on that platform.

@@ -4,5 +4,6 @@ module.exports = {
   connect: require('./connect'),
   disconnect: require('./disconnect'),
   deleteConnection: require('./delete'),
-  getCurrentConnections: require('./current-connections')
+  getCurrentConnections: require('./current-connections'),
+  requestLocationPermission: require('./request-location-permission')
 };

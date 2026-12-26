@@ -1,15 +1,15 @@
 jest.mock('../native', () => ({
   getNative: jest.fn(),
-  locationAuthorization: jest.fn(() => ({
-    status: 'notDetermined',
-    servicesEnabled: true
-  }))
+  locationAuthorization: jest.fn(() =>
+    Promise.resolve({ status: 'notDetermined', servicesEnabled: true })
+  )
 }));
 
 const { getNative } = require('../native');
 const macScan = require('../scan');
 const macCurrentConnections = require('../current-connections');
 const macDisconnect = require('../disconnect');
+const macRequestLocationPermission = require('../request-location-permission');
 
 const visible = {
   ssid: 'Home',
@@ -125,6 +125,25 @@ describe('mac disconnect', () => {
     });
     await expect(macDisconnect({ iface: 'nope' })).rejects.toThrow(
       'Wi-Fi interface "nope" not found'
+    );
+  });
+});
+
+describe('mac requestLocationPermission', () => {
+  it('resolves with the answer', async () => {
+    const answer = { status: 'authorized', servicesEnabled: true };
+    withNative({
+      requestLocationPermission: jest.fn().mockResolvedValue(answer)
+    });
+    await expect(macRequestLocationPermission({})).resolves.toEqual(answer);
+  });
+
+  it('rejects when the native build is missing', async () => {
+    getNative.mockImplementationOnce(() => {
+      throw new Error('Native wifi module not available.');
+    });
+    await expect(macRequestLocationPermission({})).rejects.toThrow(
+      'Native wifi module not available'
     );
   });
 });

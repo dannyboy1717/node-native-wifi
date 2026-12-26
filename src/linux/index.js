@@ -4,5 +4,7 @@ module.exports = {
   connect: require('./connect'),
   disconnect: require('./disconnect'),
   deleteConnection: require('./delete'),
-  getCurrentConnections: require('./current-connections')
+  getCurrentConnections: require('./current-connections'),
+  // Linux has no such permission. Present so apps can call it on any platform.
+  requestLocationPermission: () => Promise.resolve({ status: 'notRequired' })
 };

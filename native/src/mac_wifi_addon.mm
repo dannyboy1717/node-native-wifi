@@ -5,9 +5,9 @@
 //   currentConnections(iface?: string): Promise<NativeConnection[]>
 //   disconnect(iface?: string): void
 //   defaultInterfaceName(): string | null
-//   locationAuthorization(): { status: string, servicesEnabled: boolean }
+//   locationAuthorization(): Promise<{ status: string, servicesEnabled: boolean }>
 //   requestLocationPermission(timeoutSeconds?: number):
-//     Promise<{ status: string, servicesEnabled: boolean, error: string | null }>
+//     Promise<{ status: string, servicesEnabled: boolean }>
 //
 // Since macOS 14, CoreWLAN returns nil for SSID and BSSID unless the
 // responsible process has Location Services permission. Those fields are
@@ -26,7 +26,6 @@
 
 // Objective-C classes cannot be declared inside a C++ namespace.
 @interface NodeWifiLocationDelegate : NSObject <CLLocationManagerDelegate>
-@property(nonatomic, strong) NSError *lastError;
 @end
 
 @implementation NodeWifiLocationDelegate
@@ -37,7 +36,6 @@
      didUpdateLocations:(NSArray<CLLocation *> *)locations {
 }
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
-    self.lastError = error;
 }
 @end
 
@@ -349,29 +347,20 @@ const char *authorizationName(CLAuthorizationStatus status) {
     }
 }
 
-// Location permission of the responsible process (the app that launched
-// Node: Terminal, an IDE, an Electron app). Read-only: never prompts.
-Napi::Value LocationAuthorization(const Napi::CallbackInfo &info) {
-    Napi::Env env = info.Env();
-    Napi::Object result = Napi::Object::New(env);
-    @autoreleasepool {
-        CLLocationManager *manager = [[CLLocationManager alloc] init];
-        result.Set("status", Napi::String::New(env, authorizationName(manager.authorizationStatus)));
-        result.Set("servicesEnabled",
-                   Napi::Boolean::New(env, [CLLocationManager locationServicesEnabled]));
-    }
-    return result;
-}
-
-// Asks macOS for Location permission and waits for the answer. Core Location
-// delivers its callbacks through the run loop of the thread that created the
-// manager. Node never runs one, so this runs its own on the worker thread.
-class LocationPermissionWorker : public Napi::AsyncWorker {
+// Reads, and optionally requests, the Location permission of the responsible
+// process: the app that launched Node, or the Electron app itself. macOS only
+// shows its dialog for an app that declares NSLocationUsageDescription.
+//
+// Core Location delivers its answers through the run loop of the thread that
+// created the manager. Node never runs one, so this runs its own on the worker
+// thread.
+class LocationWorker : public Napi::AsyncWorker {
 public:
-    LocationPermissionWorker(Napi::Env env, double timeoutSeconds)
+    // Without a timeout the permission is only read, and no dialog can appear.
+    LocationWorker(Napi::Env env, std::optional<double> requestTimeoutSeconds)
         : Napi::AsyncWorker(env),
           deferred_(Napi::Promise::Deferred::New(env)),
-          timeoutSeconds_(timeoutSeconds) {}
+          requestTimeoutSeconds_(requestTimeoutSeconds) {}
 
     Napi::Promise Promise() { return deferred_.Promise(); }
 
@@ -383,34 +372,24 @@ public:
             CLLocationManager *manager = [[CLLocationManager alloc] init];
             manager.delegate = delegate;
 
-            if (servicesEnabled_ && manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
-                // A run loop with nothing attached returns at once, which
-                // would turn the wait below into a busy loop.
-                NSRunLoop *runLoop = [NSRunLoop currentRunLoop];
-                NSPort *port = [NSPort port];
-                [runLoop addPort:port forMode:NSDefaultRunLoopMode];
+            // A run loop with nothing attached returns at once, which would
+            // turn the waits below into busy loops.
+            NSPort *port = [NSPort port];
+            [[NSRunLoop currentRunLoop] addPort:port forMode:NSDefaultRunLoopMode];
 
+            // A new manager reads "not determined" until macOS has answered,
+            // even for an app that already has permission.
+            waitForAnswer(manager, kSettleSeconds);
+
+            if (requestTimeoutSeconds_ && servicesEnabled_ && isUndetermined(manager)) {
                 [manager requestWhenInUseAuthorization];
                 [manager startUpdatingLocation];
-
-                NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeoutSeconds_];
-                while (manager.authorizationStatus == kCLAuthorizationStatusNotDetermined &&
-                       deadline.timeIntervalSinceNow > 0) {
-                    @autoreleasepool {
-                        [runLoop runMode:NSDefaultRunLoopMode
-                              beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.25]];
-                    }
-                }
-
+                waitForAnswer(manager, *requestTimeoutSeconds_);
                 [manager stopUpdatingLocation];
-                [runLoop removePort:port forMode:NSDefaultRunLoopMode];
             }
 
+            [[NSRunLoop currentRunLoop] removePort:port forMode:NSDefaultRunLoopMode];
             status_ = authorizationName(manager.authorizationStatus);
-            if (delegate.lastError != nil) {
-                error_ = std::string([[NSString stringWithFormat:@"%@ %ld",
-                    delegate.lastError.domain, (long)delegate.lastError.code] UTF8String]);
-            }
             manager.delegate = nil;
         }
     }
@@ -420,26 +399,47 @@ public:
         Napi::Object result = Napi::Object::New(env);
         result.Set("status", Napi::String::New(env, status_));
         result.Set("servicesEnabled", Napi::Boolean::New(env, servicesEnabled_));
-        result.Set("error", optionalString(env, error_));
         deferred_.Resolve(result);
     }
 
     void OnError(const Napi::Error &e) override { deferred_.Reject(e.Value()); }
 
 private:
+    static constexpr double kSettleSeconds = 1;
+
+    static bool isUndetermined(CLLocationManager *manager) {
+        return manager.authorizationStatus == kCLAuthorizationStatusNotDetermined;
+    }
+
+    static void waitForAnswer(CLLocationManager *manager, double seconds) {
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:seconds];
+        while (isUndetermined(manager) && deadline.timeIntervalSinceNow > 0) {
+            @autoreleasepool {
+                [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                         beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+            }
+        }
+    }
+
     Napi::Promise::Deferred deferred_;
-    double timeoutSeconds_;
+    std::optional<double> requestTimeoutSeconds_;
     bool servicesEnabled_ = false;
     std::string status_ = "unknown";
-    std::optional<std::string> error_;
 };
+
+Napi::Value LocationAuthorization(const Napi::CallbackInfo &info) {
+    auto *worker = new LocationWorker(info.Env(), std::nullopt);
+    Napi::Promise promise = worker->Promise();
+    worker->Queue();
+    return promise;
+}
 
 Napi::Value RequestLocationPermission(const Napi::CallbackInfo &info) {
     double timeout = 60;
     if (info.Length() > 0 && info[0].IsNumber()) {
         timeout = info[0].As<Napi::Number>().DoubleValue();
     }
-    auto *worker = new LocationPermissionWorker(info.Env(), timeout);
+    auto *worker = new LocationWorker(info.Env(), timeout);
     Napi::Promise promise = worker->Promise();
     worker->Queue();
     return promise;
