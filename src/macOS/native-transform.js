@@ -91,7 +91,8 @@ const isRedacted = networks =>
 const LOCATION_ADVICE = {
   notDetermined:
     'The app has not been given an answer yet: declare ' +
-    'NSLocationUsageDescription in its Info.plist, then call ' +
+    'NSLocationUsageDescription in its Info.plist, add the location ' +
+    'entitlement if it uses the hardened runtime, then call ' +
     'wifi.requestLocationPermission(). In a terminal, the terminal is the ' +
     'app: Terminal, for one, does not declare it, so macOS never asks.',
   denied:

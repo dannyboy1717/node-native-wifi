@@ -179,7 +179,7 @@ MacOS (11 Big Sur or later):
 Since macOS 14 Sonoma, macOS only shows Wi-Fi network names (SSID and BSSID) to apps with Location permission. Your app declares why it needs it and decides when to ask:
 
 1. Add `NSLocationUsageDescription` to the app's `Info.plist`. Its text appears in the macOS dialog.
-2. If the app uses the hardened runtime, as notarized apps do, or the App Sandbox, add the `com.apple.security.personal-information.location` entitlement.
+2. If the app uses the hardened runtime, as notarized apps do, or the App Sandbox, add the `com.apple.security.personal-information.location` entitlement. Without it, macOS shows no dialog and reports no error: the status just stays `'notDetermined'`.
 3. Call `wifi.requestLocationPermission()` when it makes sense to the user, then scan.
 
 For example, with electron-builder:
