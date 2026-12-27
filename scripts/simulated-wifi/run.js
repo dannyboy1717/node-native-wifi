@@ -2,6 +2,7 @@
 // nmcli and NetworkManager: sudo node scripts/simulated-wifi/run.js
 
 const assert = require('assert');
+const fs = require('fs');
 const { execFileSync } = require('child_process');
 const wifi = require('../../src/wifi');
 
@@ -117,18 +118,21 @@ const main = async () => {
     assert.match(connection.bssid, /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i);
   });
 
-  annotate(
-    'notice',
-    'Raw nmcli output',
-    [
+  await step('raw nmcli output for the fixtures', async () => {
+    const commands = [
       ['--version'],
       require('../../src/linux/scan').command({}).args,
       require('../../src/linux/current-connections').command({}).args,
       ['--terse', '--fields', 'device,type,state', 'device', 'status']
-    ]
-      .map(args => `$ nmcli ${args.join(' ')}\n${nmcli(...args)}`)
-      .join('\n')
-  );
+    ];
+    annotate(
+      'notice',
+      'Raw nmcli output',
+      commands
+        .map(args => `$ nmcli ${args.join(' ')}\n${nmcli(...args)}`)
+        .join('\n')
+    );
+  });
 
   await step('disconnect finds the interface itself', async () => {
     await wifi.disconnect();
@@ -171,12 +175,29 @@ const main = async () => {
       await assert.rejects(call(), { code: 'WIFI_NOT_AVAILABLE' });
     }
   });
-
-  annotate(
-    process.exitCode ? 'error' : 'notice',
-    'Simulated Wi-Fi results',
-    results.join('\n')
-  );
 };
 
-main();
+// This disconnects Wi-Fi and deletes saved networks, so never run it against
+// real ones: setup.sh creates this folder.
+const isSimulated =
+  process.platform === 'linux' &&
+  fs.existsSync('/run/simulated-wifi') &&
+  fs.existsSync('/sys/module/mac80211_hwsim');
+
+if (!isSimulated) {
+  console.error('There is no simulated Wi-Fi here. Run setup.sh first.');
+  process.exit(1);
+}
+
+main()
+  .catch(error => {
+    process.exitCode = 1;
+    results.push(`Stopped: ${error.stack}`);
+  })
+  .then(() =>
+    annotate(
+      process.exitCode ? 'error' : 'notice',
+      'Simulated Wi-Fi results',
+      results.join('\n')
+    )
+  );
