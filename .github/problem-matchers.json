@@ -1,0 +1,39 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "msvc",
+      "pattern": [
+        {
+          "regexp": "^\\s*(?:\\d+>)?([^\\s(][^(]*)\\((\\d+)(?:,(\\d+))?\\):\\s+(?:fatal\\s+)?(error)\\s+([A-Z]+\\d+)\\s*:\\s*(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        }
+      ]
+    },
+    {
+      "owner": "msvc-link",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^\\s*(?:\\d+>)?([^\\s:(][^:(]*?)\\s*:\\s+(?:fatal\\s+)?error\\s+((?:LNK|MSB)\\d+\\s*:.*)$",
+          "file": 1,
+          "message": 2
+        }
+      ]
+    },
+    {
+      "owner": "node-gyp",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^(gyp ERR! (?:stack|find|configure|build).*|gyp: .*)$",
+          "message": 1
+        }
+      ]
+    }
+  ]
+}
