@@ -32,7 +32,7 @@ describe('parse linux scan output', () => {
         frequency: 2462,
         signal_level: -50,
         quality: 100,
-        security: '',
+        security: 'none',
         security_flags: { wpa: '(none)', rsn: '(none)' }
       },
       {

@@ -15,7 +15,7 @@ describe('linux connect', () => {
       cmd: 'nmcli',
       args: [
         '-w',
-        '10',
+        '30',
         'device',
         'wifi',
         'connect',
@@ -31,7 +31,7 @@ describe('linux connect', () => {
   it('leaves out the password for open networks', () => {
     expect(connect.command({}, { ssid: 'Cafe' }).args).toEqual([
       '-w',
-      '10',
+      '30',
       'device',
       'wifi',
       'connect',
@@ -39,25 +39,58 @@ describe('linux connect', () => {
     ]);
   });
 
-  it('resolves on success', async () => {
-    execute.mockResolvedValue('Device wlan0 successfully activated\n');
-    await expect(connect({}, { ssid: 'Home' })).resolves.toBeUndefined();
-  });
-
-  it('rejects with the nmcli message from stderr', async () => {
-    const error = Object.assign(new Error('Command failed'), {
+  // Answers by command, since connecting takes several.
+  const answer = ({ connecting, savedAfter = 'u-1:802-11-wireless\n' }) => {
+    let lists = 0;
+    execute.mockImplementation(async ({ args }) => {
+      const text = args.join(' ');
+      if (text.includes('wifi connect')) return connecting();
+      if (text.endsWith('connection show')) {
+        return lists++ === 0 ? 'u-1:802-11-wireless\n' : savedAfter;
+      }
+      if (text.endsWith('uuid u-2')) return 'Home\n';
+      if (text.endsWith('uuid u-3')) return 'Other\n';
+      return '';
+    });
+  };
+  const refused = () => {
+    throw Object.assign(new Error('nmcli failed'), {
+      code: 4,
       stdout: '',
       stderr: 'Error: Connection activation failed: Secrets were required.\n'
     });
-    execute.mockRejectedValue(error);
+  };
+  const deletes = () =>
+    execute.mock.calls
+      .map(([{ args }]) => args)
+      .filter(args => args.includes('delete'));
 
-    await expect(connect({}, { ssid: 'Home' })).rejects.toThrow(
-      'Connection activation failed: Secrets were required.'
-    );
+  it('resolves on success', async () => {
+    answer({ connecting: () => 'Device wlan0 successfully activated\n' });
+    await expect(connect({}, { ssid: 'Home' })).resolves.toBeUndefined();
+    expect(deletes()).toEqual([]);
+  });
+
+  it('rejects with the nmcli message from stderr', async () => {
+    answer({ connecting: refused });
+    await expect(connect({}, { ssid: 'Home' })).rejects.toMatchObject({
+      code: 'WIFI_AUTH_FAILED',
+      message: 'Connection activation failed: Secrets were required.'
+    });
+  });
+
+  it('removes only what a failed attempt saved', async () => {
+    answer({
+      connecting: refused,
+      savedAfter:
+        'u-1:802-11-wireless\nu-2:802-11-wireless\nu-3:802-11-wireless\n'
+    });
+    await expect(connect({}, { ssid: 'Home' })).rejects.toThrow('Secrets');
+    expect(deletes()).toEqual([['connection', 'delete', 'uuid', 'u-2']]);
   });
 
   it('rejects with the nmcli message even when it exits 0', async () => {
-    execute.mockResolvedValue("Error: No network with SSID 'foo' found.\n");
+    answer({ connecting: () => "Error: No network with SSID 'foo' found.\n" });
     await expect(connect({}, { ssid: 'foo' })).rejects.toThrow(
       "No network with SSID 'foo' found."
     );
@@ -68,7 +101,11 @@ describe('linux connect', () => {
       stdout: '',
       stderr: ''
     });
-    execute.mockRejectedValue(error);
+    answer({
+      connecting: () => {
+        throw error;
+      }
+    });
     await expect(connect({}, { ssid: 'Home' })).rejects.toBe(error);
   });
 });

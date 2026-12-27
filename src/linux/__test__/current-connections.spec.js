@@ -32,7 +32,7 @@ describe('parse linux current connections output', () => {
         frequency: 5745,
         signal_level: -74.5,
         quality: 51,
-        security: '(none)',
+        security: 'none',
         security_flags: { wpa: '(none)', rsn: '(none)' }
       }
     ]);

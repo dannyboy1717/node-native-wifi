@@ -16,6 +16,9 @@ const command = config => {
   return { cmd: 'nmcli', args };
 };
 
+// Open networks have an empty value, or "(none)" in some versions.
+const toSecurity = value => (value && value !== '(none)' ? value : 'none');
+
 const toNetwork = record => ({
   ssid: record.ssid,
   bssid: record.bssid,
@@ -25,7 +28,7 @@ const toNetwork = record => ({
   frequency: parseInt(record.freq),
   signal_level: dBFromPercentage(record.signal),
   quality: parseInt(record.signal),
-  security: record.security !== '(none)' ? record.security : 'none',
+  security: toSecurity(record.security),
   security_flags: {
     wpa: record['wpa-flags'],
     rsn: record['rsn-flags']

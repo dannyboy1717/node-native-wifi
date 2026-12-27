@@ -54,7 +54,11 @@ const isBssid = value => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(value);
 // nmcli prints its errors as "Error: ...", on stderr and sometimes stdout.
 const errorFromOutput = output => {
   if (output && output.includes('Error: ')) {
-    return new Error(output.replace('Error: ', '').trim());
+    const error = new Error(output.replace('Error: ', '').trim());
+    if (error.message.includes('Secrets were required')) {
+      error.code = 'WIFI_AUTH_FAILED';
+    }
+    return error;
   }
   return null;
 };
