@@ -60,6 +60,12 @@ start_access_point() {
     "$iface" "$DIR" "$settings" > "$DIR/$number.conf"
   ip netns exec access-points hostapd -B -f "$DIR/$number.log" "$DIR/$number.conf" ||
     { cat "$DIR/$number.log"; return 1; }
+  for _ in $(seq 1 10); do
+    grep -q AP-ENABLED "$DIR/$number.log" && break
+    sleep 1
+  done
+  grep -q AP-ENABLED "$DIR/$number.log" ||
+    { echo "Access point $number did not start"; iw reg get; cat "$DIR/$number.log"; return 1; }
   ip netns exec access-points dnsmasq --conf-file=/dev/null --port=0 \
     --interface="$iface" --bind-interfaces --except-interface=lo \
     --dhcp-range="10.99.$number.10,10.99.$number.50,5m" \
@@ -91,7 +97,6 @@ ieee80211w=2
 sae_password=$PASSWORD"
 
 start_access_point 4 "ssid=Sim 5GHz
-country_code=US
 hw_mode=a
 channel=36
 wpa=3

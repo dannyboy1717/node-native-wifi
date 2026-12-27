@@ -118,6 +118,20 @@ const main = async () => {
     assert.match(connection.bssid, /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i);
   });
 
+  await step('a wrong password does not replace a saved one', async () => {
+    await wifi.disconnect();
+    const before = savedNames();
+    const outcome = await wifi
+      .connect({ ssid: HOME, password: 'wrong password' })
+      .then(
+        () => 'connected with the saved password',
+        error => `refused: ${error.code} ${error.message}`
+      );
+    results.push(`  ${outcome}`);
+    assert.deepStrictEqual(savedNames(), before);
+    await wifi.disconnect();
+    await joins({ ssid: HOME })();
+  });
   await step('raw nmcli output for the fixtures', async () => {
     const commands = [
       ['--version'],
