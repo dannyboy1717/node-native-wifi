@@ -50,7 +50,8 @@
         ],
         "msvs_settings": {
           "VCCLCompilerTool": {
-            "AdditionalOptions": ["/utf-8"]
+            # The Windows Runtime headers need C++20 on current Visual Studio.
+            "AdditionalOptions": ["/utf-8", "/std:c++20"]
           },
           "VCLinkerTool": {
             "DelayLoadDLLs": ["wlanapi.dll"]
