@@ -3,7 +3,7 @@
 
 const assert = require('assert');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const wifi = require('../../src/wifi');
 
 const PASSWORD = 'correct horse & "battery"';
@@ -67,7 +67,11 @@ const main = async () => {
     // NetworkManager has only just started, so its first scan may be running.
     for (let i = 0; i < 10 && networks.length < 5; i++) {
       networks = await wifi.scan();
-      if (networks.length < 5) await sleep(2000);
+      if (networks.length < 5) {
+        await sleep(3000);
+        // nmcli reuses results for 30 seconds, and refuses to scan too often.
+        spawnSync('nmcli', ['device', 'wifi', 'rescan']);
+      }
     }
     assert.deepStrictEqual(networks.map(({ ssid }) => ssid).sort(), [
       '',
@@ -121,13 +125,19 @@ const main = async () => {
   await step('a wrong password does not replace a saved one', async () => {
     await wifi.disconnect();
     const before = savedNames();
-    const outcome = await wifi
-      .connect({ ssid: HOME, password: 'wrong password' })
-      .then(
-        () => 'connected with the saved password',
-        error => `refused: ${error.code} ${error.message}`
-      );
-    results.push(`  ${outcome}`);
+    await joins({ ssid: HOME, password: 'wrong password' })();
+    assert.deepStrictEqual(savedNames(), before);
+    await wifi.disconnect();
+    await joins({ ssid: HOME })();
+  });
+  await step('a new password replaces one that stopped working', async () => {
+    await wifi.disconnect();
+    const before = savedNames();
+    nmcli('connection', 'modify', 'id', HOME, 'wifi-sec.psk', 'old password');
+    await assert.rejects(wifi.connect({ ssid: HOME }), {
+      code: 'WIFI_AUTH_FAILED'
+    });
+    await joins({ ssid: HOME, password: PASSWORD })();
     assert.deepStrictEqual(savedNames(), before);
     await wifi.disconnect();
     await joins({ ssid: HOME })();
