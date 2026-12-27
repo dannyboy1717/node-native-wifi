@@ -11,8 +11,8 @@ ACCESS_POINTS=5
 DIR=/run/simulated-wifi
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -qy network-manager hostapd dnsmasq-base iw wireless-regdb
+apt-get update -q > /dev/null
+apt-get install -qy network-manager hostapd dnsmasq-base iw wireless-regdb > /dev/null
 
 # Some kernels include the simulator, others have it in a package of its own.
 if ! modinfo mac80211_hwsim > /dev/null 2>&1; then
