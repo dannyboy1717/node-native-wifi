@@ -1,5 +1,5 @@
 // Runs every function against the access points from setup.sh, through the real
-// nmcli and NetworkManager: sudo node scripts/simulated-wifi/test.js
+// nmcli and NetworkManager: sudo node scripts/simulated-wifi/run.js
 
 const assert = require('assert');
 const { execFileSync } = require('child_process');

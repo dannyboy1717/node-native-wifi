@@ -12,8 +12,17 @@ DIR=/run/simulated-wifi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -qy "linux-modules-extra-$(uname -r)" network-manager hostapd \
-  dnsmasq-base iw wireless-regdb
+apt-get install -qy network-manager hostapd dnsmasq-base iw wireless-regdb
+
+# Some kernels include the simulator, others have it in a package of its own.
+if ! modinfo mac80211_hwsim > /dev/null 2>&1; then
+  apt-get install -qy "linux-modules-extra-$(uname -r)" || {
+    echo "No mac80211_hwsim for kernel $(uname -r). Available:"
+    find "/lib/modules/$(uname -r)" -name '*80211*'
+    apt-cache search --names-only "linux-modules.*$(uname -r)"
+    exit 1
+  }
+fi
 
 mkdir -p "$DIR"
 # The services that come with the packages must not touch the simulation.

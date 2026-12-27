@@ -56,7 +56,7 @@ jobs:
             echo "::error title=Setup failed::$(tail -40 setup.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
             exit 1
           fi
-      - run: sudo "$(which node)" scripts/simulated-wifi/test.js
+      - run: sudo "$(which node)" scripts/simulated-wifi/run.js
 
   prebuild:
     strategy:
