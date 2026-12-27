@@ -5,15 +5,22 @@ const { listSaved, filterBySsid, deleteSaved } = require('./saved');
 // tries that network again, so a second attempt needs more than that.
 const TIMEOUT_SECONDS = 30;
 
+const waitArgs = ['-w', String(TIMEOUT_SECONDS)];
+
+const savedCommand = (config, uuid) => ({
+  cmd: 'nmcli',
+  args: [
+    ...waitArgs,
+    'connection',
+    'up',
+    'uuid',
+    uuid,
+    ...(config.iface ? ['ifname', config.iface] : [])
+  ]
+});
+
 const command = (config, accessPoint) => {
-  const args = [
-    '-w',
-    String(TIMEOUT_SECONDS),
-    'device',
-    'wifi',
-    'connect',
-    accessPoint.ssid
-  ];
+  const args = [...waitArgs, 'device', 'wifi', 'connect', accessPoint.ssid];
   if (accessPoint.password !== undefined && accessPoint.password !== null) {
     args.push('password', accessPoint.password);
   }
@@ -21,6 +28,29 @@ const command = (config, accessPoint) => {
     args.push('ifname', config.iface);
   }
   return { cmd: 'nmcli', args };
+};
+
+const runConnect = async nmcliCommand => {
+  // Some versions report a failure but still exit with 0.
+  const error = errorFromOutput(await run(nmcliCommand));
+  if (error) throw error;
+};
+
+// Resolves with whether a saved connection worked. When none did, the password
+// given can still help, unless there is none or the network does not answer.
+const connectSaved = async (config, uuids, hasPassword) => {
+  for (const [index, uuid] of uuids.entries()) {
+    try {
+      await runConnect(savedCommand(config, uuid));
+      return true;
+    } catch (error) {
+      const isLast = index === uuids.length - 1;
+      if (error.code === 'WIFI_TIMEOUT' || (isLast && !hasPassword)) {
+        throw error;
+      }
+    }
+  }
+  return false;
 };
 
 // nmcli saves the network before it tries to join it, and leaves it there when
@@ -32,15 +62,19 @@ const removeLeftovers = async (savedBefore, ssid) => {
 };
 
 const connect = async (config, accessPoint) => {
+  const { ssid, password } = accessPoint;
   const savedBefore = await listSaved();
+
+  // Saved connections come first, because connecting with a password makes
+  // nmcli overwrite the saved one, even when the new one turns out wrong.
+  const saved = await filterBySsid(savedBefore, ssid);
+  if (await connectSaved(config, saved, Boolean(password))) return;
+
   try {
-    const stdout = await run(command(config, accessPoint));
-    // Some versions report a failure but still exit with 0.
-    const error = errorFromOutput(stdout);
-    if (error) throw error;
+    await runConnect(command(config, accessPoint));
   } catch (error) {
     // Why it could not connect matters more than a failed clean-up.
-    await removeLeftovers(savedBefore, accessPoint.ssid).catch(() => {});
+    await removeLeftovers(savedBefore, ssid).catch(() => {});
     throw error;
   }
 };

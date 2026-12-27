@@ -66,7 +66,8 @@ const errorFromOutput = output => {
 const notAvailable = message =>
   Object.assign(new Error(message), { code: 'WIFI_NOT_AVAILABLE' });
 
-// nmcli's exit code for "NetworkManager is not running"
+// nmcli's exit codes
+const TIMEOUT = 3;
 const NOT_RUNNING = 8;
 
 const explain = error => {
@@ -79,9 +80,10 @@ const explain = error => {
   if (error.code === NOT_RUNNING) {
     return notAvailable('NetworkManager is not running.');
   }
-  return (
-    errorFromOutput(error.stderr) || errorFromOutput(error.stdout) || error
-  );
+  const explained =
+    errorFromOutput(error.stderr) || errorFromOutput(error.stdout) || error;
+  if (error.code === TIMEOUT) explained.code = 'WIFI_TIMEOUT';
+  return explained;
 };
 
 // Runs a command and resolves with its stdout, or rejects with what nmcli said.

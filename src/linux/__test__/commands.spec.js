@@ -40,11 +40,18 @@ describe('linux connect', () => {
   });
 
   // Answers by command, since connecting takes several.
-  const answer = ({ connecting, savedAfter = 'u-1:802-11-wireless\n' }) => {
+  const answer = ({
+    connecting,
+    usingSaved,
+    savedSsid = 'Elsewhere',
+    savedAfter = 'u-1:802-11-wireless\n'
+  }) => {
     let lists = 0;
     execute.mockImplementation(async ({ args }) => {
       const text = args.join(' ');
       if (text.includes('wifi connect')) return connecting();
+      if (text.includes('connection up')) return usingSaved();
+      if (text.endsWith('uuid u-1')) return `${savedSsid}\n`;
       if (text.endsWith('connection show')) {
         return lists++ === 0 ? 'u-1:802-11-wireless\n' : savedAfter;
       }
@@ -94,6 +101,54 @@ describe('linux connect', () => {
     await expect(connect({}, { ssid: 'foo' })).rejects.toThrow(
       "No network with SSID 'foo' found."
     );
+  });
+
+  describe('to a saved network', () => {
+    const attempts = () =>
+      execute.mock.calls
+        .map(([{ args }]) => args.slice(2).join(' '))
+        .filter(text => /^(connection up|device wifi connect)/.test(text));
+    const works = () => 'Connection successfully activated\n';
+
+    it('uses it, and leaves its password alone', async () => {
+      answer({ usingSaved: works, savedSsid: 'Home' });
+      await connect({ iface: 'wlan0' }, { ssid: 'Home', password: 'other' });
+      expect(attempts()).toEqual(['connection up uuid u-1 ifname wlan0']);
+    });
+
+    it('tries the given password when the saved one is refused', async () => {
+      answer({ usingSaved: refused, connecting: works, savedSsid: 'Home' });
+      await connect({}, { ssid: 'Home', password: 'new' });
+      expect(attempts()).toEqual([
+        'connection up uuid u-1',
+        'device wifi connect Home password new'
+      ]);
+    });
+
+    it('rejects when it is refused and no password was given', async () => {
+      answer({ usingSaved: refused, savedSsid: 'Home' });
+      await expect(connect({}, { ssid: 'Home' })).rejects.toMatchObject({
+        code: 'WIFI_AUTH_FAILED'
+      });
+      expect(deletes()).toEqual([]);
+    });
+
+    it('gives up when the network does not answer', async () => {
+      answer({
+        usingSaved: () => {
+          throw Object.assign(new Error('nmcli failed'), {
+            code: 3,
+            stdout: '',
+            stderr: 'Error: Timeout 30 sec expired.\n'
+          });
+        },
+        savedSsid: 'Home'
+      });
+      await expect(
+        connect({}, { ssid: 'Home', password: 'new' })
+      ).rejects.toMatchObject({ code: 'WIFI_TIMEOUT' });
+      expect(attempts()).toHaveLength(1);
+    });
   });
 
   it('passes other failures through', async () => {
