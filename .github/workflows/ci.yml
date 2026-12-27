@@ -41,6 +41,23 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # Runs the Linux functions against simulated access points
+  linux-wifi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: |
+          if ! sudo scripts/simulated-wifi/setup.sh > setup.log 2>&1; then
+            cat setup.log
+            echo "::error title=Setup failed::$(tail -40 setup.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+            exit 1
+          fi
+      - run: sudo "$(which node)" scripts/simulated-wifi/test.js
+
   prebuild:
     strategy:
       fail-fast: false
