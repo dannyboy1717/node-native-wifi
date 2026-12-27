@@ -1,8 +1,8 @@
 {
-  "targets": [{
-    "target_name": "node-corewlan",
-    "conditions": [
-      ["OS==\"mac\"", {
+  "conditions": [
+    ["OS==\"mac\"", {
+      "targets": [{
+        "target_name": "node-corewlan",
         "sources": ["src/mac_wifi_addon.mm"],
         "include_dirs": [
           "<!@(node -p \"require('node-addon-api').include\")"
@@ -24,6 +24,39 @@
           "MACOSX_DEPLOYMENT_TARGET": "11.0"
         }
       }]
-    ]
-  }]
+    }],
+    ["OS==\"win\"", {
+      "targets": [{
+        "target_name": "node-wlanapi",
+        "sources": [
+          "src/windows/addon.cc",
+          "src/windows/location.cc",
+          "src/windows/text.cc",
+          "src/windows/wlan.cc"
+        ],
+        "dependencies": [
+          "<!(node -p \"require('node-addon-api').targets\"):node_addon_api_except"
+        ],
+        "libraries": [
+          "iphlpapi.lib",
+          "runtimeobject.lib",
+          "wlanapi.lib"
+        ],
+        "defines": [
+          "UNICODE",
+          "_UNICODE",
+          "WIN32_LEAN_AND_MEAN",
+          "NOMINMAX"
+        ],
+        "msvs_settings": {
+          "VCCLCompilerTool": {
+            "AdditionalOptions": ["/utf-8"]
+          },
+          "VCLinkerTool": {
+            "DelayLoadDLLs": ["wlanapi.dll"]
+          }
+        }
+      }]
+    }]
+  ]
 }

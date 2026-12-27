@@ -25,7 +25,7 @@ The node-wifi module allows macOS, windows and linux users to interact with surr
 | Scan                          | ✓     | ✓   | ✓       |
 | List current wifi connections | ✓     | ✓   | ✓       |
 | Disconnect                    | ✓     |     | ✓       |
-| Delete connection information | ✓     | ✓   |         |
+| Delete connection information | ✓     | ✓   | ✓       |
 
 </div>
 
@@ -61,7 +61,7 @@ wifi.init({
 });
 
 // Scan networks
-// On macOS, network names need Location permission: see "macOS and Location permission"
+// On macOS and Windows 11, this needs Location permission: see "macOS and Location permission" and "Windows and Location permission"
 wifi.scan((error, networks) => {
   if (error) {
     console.log(error);
@@ -77,7 +77,7 @@ wifi.scan((error, networks) => {
               frequency: <number>, // in MHz
               signal_level: <number>, // in dB
               quality: <number>, // same as signal level but in %
-              security: 'WPA WPA2' // format depending on locale for open networks in Windows
+              security: 'WPA WPA2' // 'NONE' for open networks ('none' on Linux)
               security_flags: '...' // encryption protocols (format currently depending of the OS)
               mode: '...' // network mode like Infra (format currently depending of the OS)
             },
@@ -88,10 +88,12 @@ wifi.scan((error, networks) => {
 });
 
 // Connect to a network
-wifi.connect({ ssid: 'ssid', password: 'password' }, () => {
-  console.log('Connected'); 
-  // on windows, the callback is called even if the connection failed due to netsh limitations
-  // if your software may work on windows, you should use `wifi.getCurrentConnections` to check if the connection succeeded
+wifi.connect({ ssid: 'ssid', password: 'password' }, error => {
+  if (error) {
+    console.log(error);
+  } else {
+    console.log('Connected');
+  }
 });
 
 // Disconnect from a network
@@ -171,7 +173,9 @@ Linux:
 
 Windows:
 
-- netsh 
+- the Native Wifi API, through a native addon included ready-built for x64 and ARM64
+
+Windows Server only has Wi-Fi support after adding its Wireless LAN Service feature. Without it, every function rejects with an error.
 
 MacOS (11 Big Sur or later):
 
@@ -219,6 +223,27 @@ Without permission, `scan` and `getCurrentConnections` reject with an error whos
 
 - `networks`: the results with empty `ssid`, `bssid` and `mac` (channel, frequency, signal and security are still filled in)
 - `locationAuthorization`: `{ status, servicesEnabled }`
+
+### Windows and Location permission
+
+Since Windows 11 24H2, Windows only lets an app see Wi-Fi networks if the user allows it to use their location. This affects `scan`, `getCurrentConnections` and `connect`. Your app needs no manifest entry or entitlement, but it should decide when to ask:
+
+```javascript
+const { status } = await wifi.requestLocationPermission();
+// 'authorized', 'denied', or 'notDetermined' if the user has not answered
+// within a minute. 'unknown' if Windows refuses without saying why.
+```
+
+Windows asks once. After that, the user can change the answer in Settings > Privacy & security > Location, where "Let desktop apps access your location" must be on. Your app can open that page with the link `ms-settings:privacy-location`.
+
+Without permission, those functions reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`, the same as on macOS. Its `networks` is empty, because Windows gives no results at all.
+
+### Connecting on Windows
+
+- `connect` resolves once Windows has joined the network, and rejects if it could not.
+- It uses the network's saved profile when there is one. If the saved password is refused, it tries the one you gave.
+- A new network is saved after it was joined successfully, so Windows reconnects to it later. Use `deleteConnection` to remove it.
+- Enterprise (802.1X) networks only work if Windows already has a profile for them.
 
 ## Contribute
 

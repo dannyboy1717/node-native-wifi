@@ -41,8 +41,14 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  package:
-    runs-on: macos-latest
+  prebuild:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each one builds for both processor types. The Intel Mac runners are
+        # used because the Apple silicon ones are sometimes all busy.
+        os: [macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -50,6 +56,26 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run prebuilds
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prebuilds-${{ matrix.os }}
+          path: native/prebuilds
+          if-no-files-found: error
+
+  package:
+    needs: prebuild
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: prebuilds-*
+          path: native/prebuilds
+          merge-multiple: true
       - run: npm pack
       - uses: actions/upload-artifact@v7
         with:
@@ -65,6 +91,10 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel, windows-latest, ubuntu-latest]
         node: [18, 24]
+        include:
+          # Node.js has no Windows ARM version before 20
+          - os: windows-11-arm
+            node: 24
     runs-on: ${{ matrix.os }}
     defaults:
       run:

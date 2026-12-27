@@ -3,21 +3,20 @@
 
 const fs = require('fs');
 const path = require('path');
+const { PREBUILDS } = require('./prebuild');
 
-const ADDONS = [
-  'darwin-arm64/node-corewlan.node',
-  'darwin-x64/node-corewlan.node'
-];
-
-const prebuilds = path.join(__dirname, '..', 'native', 'prebuilds');
-const missing = ADDONS.filter(
-  addon => !fs.existsSync(path.join(prebuilds, addon))
+const missing = PREBUILDS.map(
+  ({ platform, arch, name }) => `${platform}-${arch}/${name}.node`
+).filter(
+  file =>
+    !fs.existsSync(path.join(__dirname, '..', 'native', 'prebuilds', file))
 );
 
 if (missing.length > 0) {
   console.error(
     `Missing prebuilt addons in native/prebuilds: ${missing.join(', ')}.\n` +
-      'Run "npm run prebuilds" on a Mac first.'
+      'Each system builds its own with "npm run prebuilds". To get them all, ' +
+      'download the package that CI builds.'
   );
   process.exit(1);
 }

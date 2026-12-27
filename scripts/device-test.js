@@ -1,7 +1,7 @@
 // Runs every function against real Wi-Fi hardware: node scripts/device-test.js
 //
 //   --read-only   only scan and read the current connection
-//   --no-request  do not ask macOS for Location permission
+//   --no-request  do not ask macOS or Windows for Location permission
 //
 // Writes device-test-report.json. The report holds counts and settings, never
 // network names, BSSIDs or passwords.
@@ -20,6 +20,7 @@ const MISSING_SSID = 'node-wifi-device-test-missing';
 const LOCATION_ERROR = 'WIFI_LOCATION_PERMISSION';
 
 const isMac = process.platform === 'darwin';
+const isWindows = process.platform === 'win32';
 const readOnly = process.argv.includes('--read-only');
 const noRequest = process.argv.includes('--no-request');
 
@@ -132,7 +133,7 @@ const restoreConnection = async () => {
   if (await waitForConnection(true, 5)) return true;
   if (!isMac) return false;
   console.log('Not connected. Switching Wi-Fi off and on to rejoin...');
-  const iface = require('../src/macOS/native')
+  const iface = require('../src/utils/native')
     .getNative()
     .defaultInterfaceName();
   await networksetup('-setairportpower', iface, 'off');
@@ -155,14 +156,14 @@ const testNames = async () => {
 };
 
 const testLocation = async () => {
-  const { getNative } = require('../src/macOS/native');
+  const { getNative } = require('../src/utils/native');
   await step('location status before', () =>
-    getNative().locationAuthorization()
+    isMac ? getNative().locationAuthorization() : getNative().wifiAccess()
   );
   if (noRequest) return;
 
   console.log(
-    '\nAsking macOS for Location permission. If a dialog appears, click Allow.' +
+    `\nAsking ${isMac ? 'macOS' : 'Windows'} for Location permission. If a dialog appears, allow it.` +
       '\nWaiting up to 60 seconds...'
   );
   await step(
@@ -228,7 +229,7 @@ const testConnection = async () => {
 };
 
 const runTests = async () => {
-  if (isMac) await testLocation();
+  if (isMac || isWindows) await testLocation();
   console.log('');
   await testNames();
   await step('deleteConnection on an unknown network', async () => {

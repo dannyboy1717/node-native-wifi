@@ -50,7 +50,7 @@
   },
   "scripts": {
     "build:native": "cd native && node-gyp configure && node-gyp build",
-    "prebuilds": "prebuildify --cwd native --name node-corewlan --target 18.20.8 --strip --arch arm64 && prebuildify --cwd native --name node-corewlan --target 18.20.8 --strip --arch x64",
+    "prebuilds": "node scripts/prebuild.js",
     "prepack": "node scripts/check-prebuilds.js",
     "test": "jest",
     "lint": "eslint .",

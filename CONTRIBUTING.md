@@ -82,12 +82,14 @@ If you fix a bug related to a parser, please provide a log of a command standard
 output. For example for a scan, use `node scripts/scan.js > file.log` (Linux) to generate a
 log file. Check unit tests for more details.
 
-## Native addon
+## Native addons
 
-The macOS addon is in `native/`. Building it needs a Mac with the Xcode command line tools:
+The macOS addon is in `native/src/mac_wifi_addon.mm` and the Windows one in `native/src/windows/`. Each is built on its own system, with the Xcode command line tools or the Visual Studio C++ tools (including the ARM64 ones):
 
-- `npm run build:native` builds it for your Mac, to work on it. This build is used first when there is one.
-- `npm run prebuilds` builds the binaries that go in the package, for Apple silicon and Intel. `npm pack` refuses to run without them.
+- `npm run build:native` builds it for your computer, to work on it. This build is used first when there is one.
+- `npm run prebuilds` builds the binaries that go in the package, for every processor type of that system.
+
+`npm pack` refuses to run unless all of them are there, so CI builds the package: download it from a run's artifacts.
 
 ## Versioning
 

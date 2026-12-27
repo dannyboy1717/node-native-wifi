@@ -1,136 +1,76 @@
-const fs = require('fs');
-const execFile = require('child_process').execFile;
-const env = require('../env');
-const scan = require('./scan');
-const path = require('path');
-const os = require('os');
-const profileFilename = path.join(os.tmpdir(), 'nodeWifiConnect.xml');
+const { getNative } = require('../utils/native');
+const { requireInterfaces } = require('./interfaces');
+const { withLocationError } = require('./location');
+const { buildProfile, pickNetwork, profileName } = require('./profile');
+const { ssidToHex } = require('./ssid');
 
-function execCommand(cmd, params) {
-  return new Promise((resolve, reject) => {
-    execFile(cmd, params, { env, shell: true }, (err, stdout, stderr) => {
-      if (err) {
-        // Add command output to error, so it's easier to handle
-        err.stdout = stdout;
-        err.stderr = stderr;
-
-        reject(err);
-      } else {
-        resolve(stdout);
-      }
-    });
-  });
-}
-
-function connectToWifi(config, ap, callback) {
-  scan(config)()
-    .then(networks => {
-      const selectedAp = networks.find(network => {
-        return network.ssid === ap.ssid;
-      });
-
-      if (selectedAp === undefined) {
-        throw 'SSID not found';
-      }
-
-      fs.writeFileSync(
-        profileFilename,
-        win32WirelessProfileBuilder(selectedAp, ap.password)
-      );
-    })
-    .then(() => {
-      return execCommand('netsh', [
-        'wlan',
-        'add',
-        'profile',
-        `filename=${profileFilename}`
-      ]);
-    })
-    .then(() => {
-      const cmd = 'netsh';
-      const params = [
-        'wlan',
-        'connect',
-        `ssid="${ap.ssid}"`,
-        `name="${ap.ssid}"`
-      ];
-      if (config.iface) {
-        params.push(`interface="${config.iface}"`);
-      }
-      return execCommand(cmd, params);
-    })
-    .then(() => {
-      return execCommand(`del ${profileFilename}`);
-    })
-    .then(() => {
-      callback && callback();
-    })
-    .catch(err => {
-      execFile(
-        'netsh',
-        ['wlan', 'delete', `profile "${ap.ssid}"`],
-        { env },
-        () => {
-          callback && callback(err);
-        }
-      );
-    });
-}
-
-function getHexSsid(plainTextSsid) {
-  let i, j, ref, hex;
-
-  hex = '';
-
-  for (
-    i = j = 0, ref = plainTextSsid.length - 1;
-    ref >= 0 ? j <= ref : j >= ref;
-    i = ref >= 0 ? ++j : --j
-  ) {
-    hex += plainTextSsid.charCodeAt(i).toString(16);
+// The first interface that sees the network, with everything it offers under
+// that name.
+const findNetwork = async (interfaces, ssid) => {
+  for (const { id } of interfaces) {
+    const networks = (await getNative().networks(id)).filter(
+      network => network.ssid === ssid
+    );
+    if (networks.length > 0) return { id, networks };
   }
-
-  return hex;
-}
-
-function win32WirelessProfileBuilder(selectedAp, key) {
-  let profile_content = `<?xml version="1.0"?> <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1"> <name>${
-    selectedAp.ssid
-  }</name> <SSIDConfig> <SSID> <hex>${getHexSsid(
-    selectedAp.ssid
-  )}</hex> <name>${selectedAp.ssid}</name> </SSID> </SSIDConfig>`;
-
-  if (selectedAp.security.includes('WPA2')) {
-    profile_content += `<connectionType>ESS</connectionType> <connectionMode>auto</connectionMode> <autoSwitch>true</autoSwitch> <MSM> <security> <authEncryption> <authentication>WPA2PSK</authentication> <encryption>AES</encryption> <useOneX>false</useOneX> </authEncryption> <sharedKey> <keyType>passPhrase</keyType> <protected>false</protected> <keyMaterial>${key}</keyMaterial> </sharedKey> </security> </MSM>`;
-  } else if (selectedAp.security.includes('WPA')) {
-    profile_content += `<connectionType>ESS</connectionType> <connectionMode>auto</connectionMode> <autoSwitch>true</autoSwitch> <MSM> <security> <authEncryption> <authentication>WPAPSK</authentication> <encryption>TKIP</encryption> <useOneX>false</useOneX> </authEncryption> <sharedKey> <keyType>passPhrase</keyType> <protected>false</protected> <keyMaterial>${key}</keyMaterial> </sharedKey> </security> </MSM>`;
-  } else {
-    if (selectedAp.security_flags.includes('WEP')) {
-      profile_content += `<connectionType>ESS</connectionType> <connectionMode>auto</connectionMode> <autoSwitch>true</autoSwitch> <MSM> <security> <authEncryption> <authentication>open</authentication> <encryption>WEP</encryption> <useOneX>false</useOneX> </authEncryption> <sharedKey> <keyType>networkKey</keyType> <protected>false</protected> <keyMaterial>${key}</keyMaterial> </sharedKey> </security> </MSM>`;
-    } else {
-      profile_content +=
-        '<connectionType>ESS</connectionType> <connectionMode>manual</connectionMode> <MSM> <security> <authEncryption> <authentication>open</authentication> <encryption>none</encryption> <useOneX>false</useOneX> </authEncryption> </security> </MSM>';
-    }
-  }
-
-  profile_content += '</WLANProfile>';
-  return profile_content;
-}
-
-module.exports = config => {
-  return (ap, callback) => {
-    if (callback) {
-      connectToWifi(config, ap, callback);
-    } else {
-      return new Promise((resolve, reject) => {
-        connectToWifi(config, ap, err => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve();
-          }
-        });
-      });
-    }
-  };
+  return null;
 };
+
+const connect = (config, accessPoint) =>
+  withLocationError(async () => {
+    const native = getNative();
+    const { password } = accessPoint;
+    const ssid = ssidToHex(accessPoint.ssid);
+    const interfaces = await requireInterfaces(config);
+
+    let found = await findNetwork(interfaces, ssid);
+    if (!found) {
+      await native.scan(interfaces.map(({ id }) => id));
+      found = await findNetwork(interfaces, ssid);
+    }
+    if (!found) {
+      throw new Error(`The network "${accessPoint.ssid}" was not found`);
+    }
+    const { id, networks } = found;
+
+    const current = await native.currentConnection(id);
+    if (current && current.ssid === ssid) return;
+
+    const saved = networks.find(network => network.profile);
+    if (saved) {
+      try {
+        await native.connect(id, {
+          ssid,
+          profile: saved.profile,
+          temporary: false,
+          adhoc: saved.adhoc
+        });
+        return;
+      } catch (error) {
+        // The saved password may be out of date: try the one given.
+        if (error.code !== 'WIFI_AUTH_FAILED' || !password) throw error;
+      }
+    }
+
+    // Join with a temporary profile and save it only once it works, so a wrong
+    // password never replaces a good one or leaves anything behind.
+    const network = pickNetwork(networks) || networks[0];
+    const profile = buildProfile(network, password);
+    await native.connect(id, {
+      ssid,
+      profile,
+      temporary: true,
+      adhoc: network.adhoc
+    });
+
+    const name = saved ? saved.profile : profileName(ssid);
+    await native
+      .saveProfile(
+        id,
+        buildProfile(network, password, { name, autoConnect: true })
+      )
+      // Connected all the same. A device policy can forbid saving networks.
+      .catch(() => {});
+  });
+
+module.exports = connect;
