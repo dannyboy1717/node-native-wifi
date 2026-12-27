@@ -64,45 +64,103 @@ describe('linux connect', () => {
   });
 
   it('passes other failures through', async () => {
-    const error = Object.assign(new Error('spawn nmcli ENOENT'), {
-      code: 'ENOENT'
+    const error = Object.assign(new Error('nmcli failed: stopped by SIGKILL'), {
+      stdout: '',
+      stderr: ''
     });
     execute.mockRejectedValue(error);
     await expect(connect({}, { ssid: 'Home' })).rejects.toBe(error);
   });
 });
 
+const args = () => execute.mock.calls.map(([command]) => command.args);
+
 describe('linux disconnect', () => {
-  it('builds the command with and without interface', () => {
-    expect(disconnect.command({})).toEqual({
-      cmd: 'nmcli',
-      args: ['device', 'disconnect']
-    });
-    expect(disconnect.command({ iface: 'wlan0' }).args).toEqual([
-      'device',
-      'disconnect',
-      'wlan0'
-    ]);
+  const STATUS =
+    'eth0:ethernet:connected\nwlan0:wifi:connected\n' +
+    'wlan1:wifi:disconnected\nwlan2:wifi:connecting (getting IP configuration)\n' +
+    'p2p-dev-wlan0:wifi-p2p:connected\nlo:loopback:connected (externally)\n';
+
+  it('disconnects the interface from init', async () => {
+    execute.mockResolvedValue('');
+    await expect(disconnect({ iface: 'wlan0' })).resolves.toBeUndefined();
+    expect(args()).toEqual([['device', 'disconnect', 'wlan0']]);
   });
 
-  it('resolves with nothing', async () => {
-    execute.mockResolvedValue('Device wlan0 successfully disconnected.\n');
+  it('finds the Wi-Fi devices in use, and leaves wired ones alone', async () => {
+    execute.mockResolvedValueOnce(STATUS).mockResolvedValueOnce('');
+    await disconnect({});
+    expect(args()[1]).toEqual(['device', 'disconnect', 'wlan0', 'wlan2']);
+  });
+
+  it('does nothing when no Wi-Fi is connected', async () => {
+    execute.mockResolvedValue('eth0:ethernet:connected\n');
     await expect(disconnect({})).resolves.toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('linux deleteConnection', () => {
-  it('builds the command', () => {
-    expect(deleteConnection.command({}, { ssid: 'Home' })).toEqual({
-      cmd: 'nmcli',
-      args: ['connection', 'delete', 'id', 'Home']
+  const LIST = 'u-1:802-11-wireless\nu-2:802-3-ethernet\nu-3:802-11-wireless\n';
+
+  it('finds connections by SSID, whatever they are called', async () => {
+    execute
+      .mockResolvedValueOnce(LIST)
+      .mockResolvedValueOnce('Home: 2\n')
+      .mockResolvedValueOnce('Home: 2\n')
+      .mockResolvedValueOnce('');
+    await expect(
+      deleteConnection({}, { ssid: 'Home: 2' })
+    ).resolves.toBeUndefined();
+    expect(args().pop()).toEqual([
+      'connection',
+      'delete',
+      'uuid',
+      'u-1',
+      'uuid',
+      'u-3'
+    ]);
+  });
+
+  it('rejects for a network that is not saved', async () => {
+    execute.mockResolvedValueOnce(LIST).mockResolvedValue('Other\n');
+    await expect(deleteConnection({}, { ssid: 'Home' })).rejects.toThrow(
+      '"Home" is not a saved network'
+    );
+  });
+});
+
+describe('linux without NetworkManager', () => {
+  const wifi = require('..');
+  const calls = [
+    ['scan', () => wifi.scan({})],
+    ['getCurrentConnections', () => wifi.getCurrentConnections({})],
+    ['connect', () => wifi.connect({}, { ssid: 'Home' })],
+    ['disconnect', () => wifi.disconnect({})],
+    ['deleteConnection', () => wifi.deleteConnection({}, { ssid: 'Home' })]
+  ];
+
+  it.each(calls)('%s says nmcli is missing', async (_, call) => {
+    execute.mockRejectedValue(
+      Object.assign(new Error('nmcli failed: ENOENT'), { code: 'ENOENT' })
+    );
+    await expect(call()).rejects.toMatchObject({
+      code: 'WIFI_NOT_AVAILABLE',
+      message: expect.stringContaining('Install NetworkManager')
     });
   });
 
-  it('resolves with nothing', async () => {
-    execute.mockResolvedValue('Connection deleted.\n');
-    await expect(
-      deleteConnection({}, { ssid: 'Home' })
-    ).resolves.toBeUndefined();
+  it.each(calls)('%s says it is not running', async (_, call) => {
+    execute.mockRejectedValue(
+      Object.assign(new Error('nmcli failed'), {
+        code: 8,
+        stdout: '',
+        stderr: 'Error: NetworkManager is not running.\n'
+      })
+    );
+    await expect(call()).rejects.toMatchObject({
+      code: 'WIFI_NOT_AVAILABLE',
+      message: 'NetworkManager is not running.'
+    });
   });
 });

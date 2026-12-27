@@ -1,6 +1,5 @@
-const execute = require('../utils/executer');
 const { dBFromPercentage } = require('../utils/percentage-db');
-const { WIFI_FIELDS, parseTerse, isBssid } = require('./nmcli');
+const { run, WIFI_FIELDS, parseTerse, isBssid } = require('./nmcli');
 
 const command = config => {
   const args = [
@@ -38,7 +37,7 @@ const parse = stdout =>
     .filter(record => isBssid(record.bssid))
     .map(toNetwork);
 
-const scan = config => execute(command(config)).then(parse);
+const scan = config => run(command(config)).then(parse);
 
 module.exports = scan;
 module.exports.command = command;

@@ -1,5 +1,4 @@
-const execute = require('../utils/executer');
-const { WIFI_FIELDS, parseTerse, isBssid } = require('./nmcli');
+const { run, WIFI_FIELDS, parseTerse, isBssid } = require('./nmcli');
 const { toNetwork } = require('./scan');
 
 const FIELDS = [...WIFI_FIELDS, 'device'];
@@ -31,7 +30,7 @@ const parse = stdout =>
       security: record.security
     }));
 
-const getCurrentConnections = config => execute(command(config)).then(parse);
+const getCurrentConnections = config => run(command(config)).then(parse);
 
 module.exports = getCurrentConnections;
 module.exports.command = command;

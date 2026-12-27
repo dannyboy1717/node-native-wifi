@@ -1,3 +1,5 @@
+const execute = require('../utils/executer');
+
 // Helpers for nmcli's terse output (--terse): one record per line, fields
 // separated by ':', with ':' and '\' inside a value escaped as '\:' and '\\'.
 
@@ -57,7 +59,35 @@ const errorFromOutput = output => {
   return null;
 };
 
+const notAvailable = message =>
+  Object.assign(new Error(message), { code: 'WIFI_NOT_AVAILABLE' });
+
+// nmcli's exit code for "NetworkManager is not running"
+const NOT_RUNNING = 8;
+
+const explain = error => {
+  if (error.code === 'ENOENT') {
+    return notAvailable(
+      'nmcli was not found. Install NetworkManager (the network-manager ' +
+        'package on Debian and Ubuntu).'
+    );
+  }
+  if (error.code === NOT_RUNNING) {
+    return notAvailable('NetworkManager is not running.');
+  }
+  return (
+    errorFromOutput(error.stderr) || errorFromOutput(error.stdout) || error
+  );
+};
+
+// Runs a command and resolves with its stdout, or rejects with what nmcli said.
+const run = command =>
+  execute(command).catch(error => {
+    throw explain(error);
+  });
+
 module.exports = {
+  run,
   WIFI_FIELDS,
   splitTerseLine,
   parseTerse,
