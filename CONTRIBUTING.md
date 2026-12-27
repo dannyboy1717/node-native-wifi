@@ -84,6 +84,10 @@ log file. Check unit tests for more details.
 
 CI also runs the Linux functions through the real `nmcli`, against simulated access points. To do the same on a throwaway Ubuntu virtual machine, run `sudo scripts/simulated-wifi/setup.sh` and then `sudo node scripts/simulated-wifi/run.js`. Never use a computer you need: it changes the network setup.
 
+## Testing on a real computer
+
+Every CI run has a `device-test` artifact: a folder with the packed package and a test that runs every function against real Wi-Fi. Unzip it and follow its `README.txt`. To test your working copy instead, run `node scripts/device-test.js`. It disconnects Wi-Fi several times.
+
 ## Native addons
 
 The macOS addon is in `native/src/mac_wifi_addon.mm` and the Windows one in `native/src/windows/`. Each is built on its own system, with the Xcode command line tools or the Visual Studio C++ tools (including the ARM64 ones):

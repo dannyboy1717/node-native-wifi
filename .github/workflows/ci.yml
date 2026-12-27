@@ -57,6 +57,7 @@ jobs:
             exit 1
           fi
       - run: sudo --preserve-env=GITHUB_ACTIONS "$(which node)" scripts/simulated-wifi/run.js
+      - run: sudo --preserve-env=GITHUB_ACTIONS NODE="$(which node)" scripts/simulated-wifi/device-test.sh
 
   prebuild:
     strategy:
@@ -101,6 +102,13 @@ jobs:
           name: package
           path: '*.tgz'
           if-no-files-found: error
+      # A folder to test the package on a real computer: see its README.txt
+      - run: node scripts/bundle-device-test.js *.tgz device-test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: device-test
+          path: device-test
+          if-no-files-found: error
 
   # Installs the packed package the way a user would, in an empty project.
   install:
@@ -135,3 +143,14 @@ jobs:
           npm init -y
           npm install ../tarball/*.tgz
           node ../repo/scripts/check-installed.js
+      - uses: actions/download-artifact@v8
+        with:
+          name: device-test
+          path: device-test
+      # There is no Wi-Fi here, so its checks fail. It must still finish and
+      # save a report.
+      - run: |
+          cd device-test
+          npm install
+          node device-test.js --read-only --no-request
+          cat device-test-report-*.json
