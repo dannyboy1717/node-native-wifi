@@ -29,8 +29,22 @@ mkdir -p "$DIR"
 systemctl disable --now hostapd 2>/dev/null || true
 
 modprobe mac80211_hwsim radios=$((ACCESS_POINTS + 1))
-iw reg set US
-sleep 1
+
+# 5 GHz access points are only allowed once the rules of a country apply. The
+# kernel can have looked for the rules before the package above brought them.
+iw reg reload || true
+for _ in $(seq 1 10); do
+  iw reg set US
+  sleep 1
+  iw reg get | grep -q 'country US' && break
+done
+if ! iw reg get | grep -q 'country US'; then
+  echo 'The radio rules for the US could not be applied:'
+  iw reg get
+  ls -l /lib/firmware/regulatory.db*
+  dmesg | grep -i -E 'cfg80211|regulatory' | tail
+  exit 1
+fi
 
 # The first radio stays here, as the computer's own adapter. The others move to
 # a separate network namespace, so traffic really crosses the simulated air.
