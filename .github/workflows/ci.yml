@@ -29,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub often has too few Apple silicon Macs, and cancels jobs that wait
-        # for one. These tests do not need it; the install job checks it once.
+        # Not macos-latest: GitHub often has too few Apple silicon Macs, and
+        # cancels jobs that wait for one. These tests do not depend on it.
         os: [macos-15-intel, windows-latest, ubuntu-latest]
         # The oldest supported version and the current LTS
         node: [18, 24]
@@ -121,10 +121,12 @@ jobs:
         os: [macos-15-intel, windows-latest, ubuntu-latest]
         node: [18, 24]
         include:
-          - os: macos-latest
-            node: 24
           # Node.js has no Windows ARM version before 20
           - os: windows-11-arm
+            node: 24
+          # Only when started by hand (Actions > CI > Run workflow), because
+          # GitHub often has none free. Do that before every release.
+          - os: ${{ github.event_name == 'workflow_dispatch' && 'macos-latest' || 'macos-15-intel' }}
             node: 24
     runs-on: ${{ matrix.os }}
     defaults:

@@ -65,12 +65,19 @@ const main = async () => {
 
   await step('scan finds every access point', async () => {
     // NetworkManager has only just started, so its first scan may be running.
+    const started = Date.now();
     for (let i = 0; i < 20 && networks.length < 5; i++) {
       networks = await wifi.scan();
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      const names = networks.map(({ ssid }) => ssid || '(hidden)').join(', ');
+      results.push(`  after ${seconds}s: ${names || 'nothing'}`);
       if (networks.length < 5) {
         await sleep(3000);
         // nmcli reuses results for 30 seconds, and refuses to scan too often.
-        spawnSync('nmcli', ['device', 'wifi', 'rescan']);
+        const { stderr } = spawnSync('nmcli', ['device', 'wifi', 'rescan'], {
+          encoding: 'utf8'
+        });
+        results.push(`  rescan: ${stderr.trim() || 'accepted'}`);
       }
     }
     assert.deepStrictEqual(networks.map(({ ssid }) => ssid).sort(), [
