@@ -1,0 +1,6 @@
+$ nmcli --terse --fields active,ssid,bssid,mode,chan,freq,signal,security,wpa-flags,rsn-flags device wifi list
+no:Sim Café:02\:00\:00\:00\:02\:00:Infra:1:2412 MHz:100::(none):(none)
+no::02\:00\:00\:00\:05\:00:Infra:1:2412 MHz:100:WPA2:(none):pair_ccmp group_ccmp psk
+yes:Sim\: Home \\ 5:02\:00\:00\:00\:01\:00:Infra:6:2437 MHz:100:WPA2:(none):pair_ccmp group_ccmp psk
+no:Sim WPA3:02\:00\:00\:00\:03\:00:Infra:11:2462 MHz:100:WPA3:(none):pair_ccmp group_ccmp sae
+no:Sim 5GHz:02\:00\:00\:00\:04\:00:Infra:36:5180 MHz:100:WPA1 WPA2:pair_tkip group_tkip psk:pair_ccmp group_tkip psk

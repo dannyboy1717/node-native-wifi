@@ -24,7 +24,7 @@ The node-wifi module allows macOS, windows and linux users to interact with surr
 | Connect                       | ✓     | ✓   | ✓       |
 | Scan                          | ✓     | ✓   | ✓       |
 | List current wifi connections | ✓     | ✓   | ✓       |
-| Disconnect                    | ✓     |     | ✓       |
+| Disconnect                    | ✓     | ✓   | ✓       |
 | Delete connection information | ✓     | ✓   | ✓       |
 
 </div>
@@ -97,7 +97,6 @@ wifi.connect({ ssid: 'ssid', password: 'password' }, error => {
 });
 
 // Disconnect from a network
-// not available on all os for now
 wifi.disconnect(error => {
   if (error) {
     console.log(error);
@@ -107,7 +106,6 @@ wifi.disconnect(error => {
 });
 
 // Delete a saved network
-// not available on all os for now
 wifi.deleteConnection({ ssid: 'ssid' }, error => {
   if (error) {
     console.log(error);
@@ -238,12 +236,14 @@ Windows asks once. After that, the user can change the answer in Settings > Priv
 
 Without permission, those functions reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`, the same as on macOS. Its `networks` is empty, because Windows gives no results at all.
 
-### Connecting on Windows
+### Connecting on Windows and Linux
 
-- `connect` resolves once Windows has joined the network, and rejects if it could not.
-- It uses the network's saved profile when there is one. If the saved password is refused, it tries the one you gave.
-- A new network is saved after it was joined successfully, so Windows reconnects to it later. Use `deleteConnection` to remove it.
-- Enterprise (802.1X) networks only work if Windows already has a profile for them.
+- `connect` resolves once the computer has joined the network, and rejects if it could not. The error's `code` is `'WIFI_AUTH_FAILED'` when the password was refused.
+- If the network is already saved, the saved password is tried first. The one you gave is only used, and saved, if that one is refused.
+- A new network is saved once it was joined successfully, so the computer reconnects to it later. Use `deleteConnection` to remove it.
+- Enterprise (802.1X) networks only work if they are already saved.
+
+`code` is `'WIFI_NOT_AVAILABLE'` when the system's Wi-Fi service is missing or not running.
 
 ## Contribute
 

@@ -223,24 +223,30 @@ describe('linux scan command', () => {
   });
 });
 
-describe('parse linux scan output with escaped values', () => {
-  it('keeps colons and backslashes inside SSIDs', async () => {
-    const output = await unlog(log('scan-escaped.log'));
+// Recorded in CI from nmcli 1.46 with simulated access points
+describe('parse linux scan output with unusual names', () => {
+  it('reads names, channels and security', async () => {
+    const output = await unlog(log('scan-02.log'));
 
-    expect(parse(output).map(network => network.ssid)).toEqual([
-      'Cafe: Guest',
-      'back\\slash',
-      'a:b:c'
+    expect(
+      parse(output).map(({ ssid, channel, security }) => [
+        ssid,
+        channel,
+        security
+      ])
+    ).toEqual([
+      ['Sim Café', 1, 'none'],
+      ['', 1, 'WPA2'],
+      ['Sim: Home \\ 5', 6, 'WPA2'],
+      ['Sim WPA3', 11, 'WPA3'],
+      ['Sim 5GHz', 36, 'WPA1 WPA2']
     ]);
   });
 
-  it('reports open networks as none', async () => {
-    const output = await unlog(log('scan-escaped.log'));
-    expect(parse(output)[2]).toMatchObject({
-      bssid: 'AA:BB:CC:DD:EE:03',
-      security: 'none',
-      channel: 1,
-      frequency: 2412
-    });
+  it('knows both ways nmcli describes open networks', () => {
+    const line = security =>
+      `no:Cafe:AA\\:BB\\:CC\\:DD\\:EE\\:03:Infra:1:2412 MHz:40:${security}:(none):(none)`;
+    expect(parse(line(''))[0].security).toBe('none');
+    expect(parse(line('(none)'))[0].security).toBe('none');
   });
 });

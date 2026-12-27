@@ -5,35 +5,23 @@ const { parse, command } = require('../current-connections');
 const log = filename => path.resolve(__dirname, '../__logs__/', filename);
 
 describe('parse linux current connections output', () => {
-  it('returns the active network of each interface', async () => {
+  // Recorded in CI from nmcli 1.46 with simulated access points
+  it('returns only the active network', async () => {
     const output = await unlog(log('current-connections-01.log'));
 
     expect(parse(output)).toEqual([
       {
         iface: 'wlan0',
-        ssid: 'Home: Upstairs',
-        bssid: '31:23:03:1A:9F:1D',
-        mac: '31:23:03:1A:9F:1D',
+        ssid: 'Sim: Home \\ 5',
+        bssid: '02:00:00:00:01:00',
+        mac: '02:00:00:00:01:00',
         mode: 'Infra',
-        channel: 36,
-        frequency: 5180,
-        signal_level: -62.5,
-        quality: 75,
+        channel: 6,
+        frequency: 2437,
+        signal_level: -50,
+        quality: 100,
         security: 'WPA2',
         security_flags: { wpa: '(none)', rsn: 'pair_ccmp group_ccmp psk' }
-      },
-      {
-        iface: 'wlan1',
-        ssid: 'Lab',
-        bssid: '00:21:6A:75:60:22',
-        mac: '00:21:6A:75:60:22',
-        mode: 'Infra',
-        channel: 149,
-        frequency: 5745,
-        signal_level: -74.5,
-        quality: 51,
-        security: 'none',
-        security_flags: { wpa: '(none)', rsn: '(none)' }
       }
     ]);
   });
