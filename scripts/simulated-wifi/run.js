@@ -65,7 +65,7 @@ const main = async () => {
 
   await step('scan finds every access point', async () => {
     // NetworkManager has only just started, so its first scan may be running.
-    for (let i = 0; i < 10 && networks.length < 5; i++) {
+    for (let i = 0; i < 20 && networks.length < 5; i++) {
       networks = await wifi.scan();
       if (networks.length < 5) {
         await sleep(3000);

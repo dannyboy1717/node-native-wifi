@@ -119,8 +119,12 @@ wpa_pairwise=TKIP
 rsn_pairwise=CCMP
 wpa_passphrase=$PASSWORD"
 
+# A hidden network does not answer general scans, so a scan only finds it when it
+# hears a beacon. It listens for about 30 ms per channel, and beacons are 100 ms
+# apart by default: send them more often, so that every scan hears one.
 start_access_point 5 "ssid=Sim Hidden
 ignore_broadcast_ssid=1
+beacon_int=20
 hw_mode=g
 channel=1
 wpa=2
