@@ -39,7 +39,7 @@ We wish to be clear in saying that this module is inspired from [node-wifi-contr
 
 ```bash
 # Use as a module
-npm install node-wifi
+npm install node-native-wifi
 ```
 
 > **Building a macOS app, for example with Electron?** Your app needs both of these, or macOS hides every network name without showing a dialog or an error:
@@ -52,7 +52,7 @@ npm install node-wifi
 ## Getting started
 
 ```javascript
-const wifi = require('node-wifi');
+const wifi = require('node-native-wifi');
 
 // Initialize wifi module
 // Absolutely necessary even to set interface to null
