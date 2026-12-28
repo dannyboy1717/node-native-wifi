@@ -64,7 +64,10 @@ assert.deepStrictEqual(unwanted, [], 'development files in the package');
 // The addon must answer that with an ordinary error, not crash.
 const checkWindowsCalls = async () => {
   const addon = require(path.join(installed, 'native'));
-  console.log('Location access:', await addon.wifiAccess());
+  // More than once, because each call used to shut down what the next one needs.
+  for (let i = 0; i < 3; i++) {
+    console.log('Location access:', await addon.wifiAccess());
+  }
   const calls = [
     ['interfaces', () => addon.interfaces()],
     ['getCurrentConnections', () => wifi.getCurrentConnections()],
