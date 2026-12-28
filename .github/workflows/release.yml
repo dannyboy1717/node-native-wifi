@@ -1,0 +1,55 @@
+name: Release
+
+# Pushing a version tag, such as v1.0.0, runs every test and then hands the
+# tested package to npm. It only becomes public once a maintainer approves it
+# there with two-factor authentication: see "Releases" in CONTRIBUTING.md.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag is the version in package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json says $version"
+            exit 1
+          fi
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  stage:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Proves to npm that this is the workflow it trusts, without a token
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      # The first version with "npm stage" is 11.15
+      - run: npm install --global npm@11.21.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+      # "npm install" gives people the version tagged latest, so a beta must
+      # not get that tag.
+      - run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) tag=beta ;;
+            *) tag=latest ;;
+          esac
+          npm stage publish ./*.tgz --tag "$tag"

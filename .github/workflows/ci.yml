@@ -5,6 +5,8 @@ on:
     branches: [master, development]
   pull_request:
   workflow_dispatch:
+  # release.yml runs all of this before it publishes
+  workflow_call:
 
 permissions:
   contents: read
@@ -131,9 +133,9 @@ jobs:
           # Node.js has no Windows ARM version before 20
           - os: windows-11-arm
             node: 24
-          # Only when started by hand (Actions > CI > Run workflow), because
-          # GitHub often has none free. Do that before every release.
-          - os: ${{ github.event_name == 'workflow_dispatch' && 'macos-latest' || 'macos-15-intel' }}
+          # Only for releases and when started by hand (Actions > CI > Run
+          # workflow), because GitHub often has none free.
+          - os: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && 'macos-latest' || 'macos-15-intel' }}
             node: 24
     runs-on: ${{ matrix.os }}
     defaults:

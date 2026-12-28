@@ -54,3 +54,9 @@ The macOS addon is in `native/src/mac_wifi_addon.mm` and the Windows one in `nat
 ## Releases
 
 Versions follow [semantic versioning](https://semver.org). Add what users will notice to `CHANGELOG.md` in the same pull request.
+
+For maintainers:
+
+1. Set the version with `npm version 1.2.3 --no-git-tag-version`, add its date to `CHANGELOG.md`, and commit both.
+2. Tag that commit `v1.2.3` and push the tag. `.github/workflows/release.yml` runs every test and then stages the tested package on npm.
+3. Approve it on npmjs.com, or with `npm stage approve`. It is not public before that. Versions such as `1.2.3-beta.1` get the `beta` tag, so that a plain `npm install` does not pick them.
