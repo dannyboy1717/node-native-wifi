@@ -53,105 +53,104 @@ npm install node-native-wifi
 
 ```javascript
 const wifi = require('node-native-wifi');
+// or: import { scan, connect } from 'node-native-wifi';
 
-// Initialize wifi module
-// Absolutely necessary even to set interface to null
-wifi.init({
-  iface: null // network interface, choose a random wifi interface if set to null
-});
-
-// Scan networks
-// On macOS and Windows 11, this needs Location permission: see "macOS and Location permission" and "Windows and Location permission"
-wifi.scan((error, networks) => {
-  if (error) {
-    console.log(error);
-  } else {
-    console.log(networks);
-    /*
-        networks = [
-            {
-              ssid: '...',
-              bssid: '...',
-              mac: '...', // equals to bssid (for retrocompatibility)
-              channel: <number>,
-              frequency: <number>, // in MHz
-              signal_level: <number>, // in dB
-              quality: <number>, // same as signal level but in %
-              security: 'WPA WPA2' // 'NONE' for open networks ('none' on Linux)
-              security_flags: '...' // encryption protocols (format currently depending of the OS)
-              mode: '...' // network mode like Infra (format currently depending of the OS)
-            },
-            ...
-        ];
-        */
-  }
-});
-
-// Connect to a network
-wifi.connect({ ssid: 'ssid', password: 'password' }, error => {
-  if (error) {
-    console.log(error);
-  } else {
-    console.log('Connected');
-  }
-});
-
-// Disconnect from a network
-wifi.disconnect(error => {
-  if (error) {
-    console.log(error);
-  } else {
-    console.log('Disconnected');
-  }
-});
-
-// Delete a saved network
-wifi.deleteConnection({ ssid: 'ssid' }, error => {
-  if (error) {
-    console.log(error);
-  } else {
-    console.log('Deleted');
-  }
-});
-
-// List the current wifi connections
-wifi.getCurrentConnections((error, currentConnections) => {
-  if (error) {
-    console.log(error);
-  } else {
-    console.log(currentConnections);
-    /*
-    // you may have several connections
-    [
-        {
-            iface: '...', // network interface used for the connection
-            ssid: '...',
-            bssid: '...',
-            mac: '...', // equals to bssid (for retrocompatibility)
-            channel: <number>,
-            frequency: <number>, // in MHz
-            signal_level: <number>, // in dB
-            quality: <number>, // same as signal level but in %
-            security: '...' //
-            security_flags: '...' // encryption protocols (format currently depending of the OS)
-            mode: '...' // network mode like Infra (format currently depending of the OS)
-        }
-    ]
-    */
-  }
-});
-
-// All functions also return promise if there is no callback given
-wifi
-  .scan()
-  .then(networks => {
-    // networks
-  })
-  .catch(error => {
-    // error
-  });
+const networks = await wifi.scan();
+await wifi.connect({ ssid: 'Home', password: 'secret password' });
+const [connection] = await wifi.getCurrentConnections();
+await wifi.disconnect();
+await wifi.deleteConnection({ ssid: 'Home' });
 ```
 
+On macOS and Windows 11, `scan` and `getCurrentConnections` need Location permission. See [macOS and Location permission](#macos-and-location-permission) and [Windows and Location permission](#windows-and-location-permission).
+
+## Functions
+
+Every function returns a promise, or takes a callback as its last argument: `wifi.scan((error, networks) => { ... })`. They behave the same on macOS, Windows and Linux.
+
+| Function                      | Result                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `scan()`                      | Scans, and resolves with the [networks](#networks) in range. A new scan can take several seconds.                   |
+| `getCurrentConnections()`     | The networks this computer is connected to: a list, because it can have several adapters. Empty when not connected. |
+| `connect({ ssid, password })` | Resolves once connected. Leave out `password` for an open network. See [Connecting](#connecting).                   |
+| `disconnect()`                | Leaves the current network, which stays saved. Also resolves when not connected.                                    |
+| `deleteConnection({ ssid })`  | Forgets a saved network.                                                                                            |
+| `requestLocationPermission()` | Asks the user, and resolves with `{ status }`.                                                                      |
+| `init({ iface })`             | Optional. Makes the other functions use only this Wi-Fi interface, such as `en0`, `Wi-Fi` or `wlan0`.               |
+
+### Networks
+
+`scan` and `getCurrentConnections` describe a network the same way on every system. Every key is always there, and `null` means that the system does not say.
+
+```javascript
+{
+  ssid: 'Home', // '' for a hidden network
+  bssid: 'aa:bb:cc:dd:ee:ff',
+  mac: 'aa:bb:cc:dd:ee:ff', // the same as bssid, for older code
+  channel: 36,
+  frequency: 5180, // MHz
+  channel_width: 80, // MHz, only on macOS
+  signal_level: -53, // dBm, estimated from the quality on Linux
+  quality: 94, // %
+  security: 'WPA2 WPA3',
+  security_flags: ['CCMP'], // ciphers, always empty on macOS
+  mode: 'infrastructure'
+}
+```
+
+- `security` is `'none'` for an open network, `'unknown'`, or one or more of `WEP`, `WPA`, `WPA2`, `WPA3`, `WPA-Enterprise`, `WPA2-Enterprise`, `WPA3-Enterprise` and `OWE`, in this order with spaces between them.
+- `mode` is `'infrastructure'` for an ordinary network, `'ad-hoc'`, `'access-point'` when this computer is sharing its own, `'mesh'` or `'unknown'`.
+
+`getCurrentConnections` adds:
+
+- `iface`: the network interface in use
+- `tx_rate`: the transmit rate in Mbit/s, `null` on Linux
+
+### Errors
+
+Functions never throw: they reject, or give the callback an error. Its `code` is always one of these.
+
+| `code`                     | Meaning                                                                                                                                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WIFI_AUTH_FAILED`         | The password was refused, or the network needs one.                                                                                                                                                         |
+| `WIFI_NOT_FOUND`           | No network with that name is in range.                                                                                                                                                                      |
+| `WIFI_TIMEOUT`             | The network did not answer in time.                                                                                                                                                                         |
+| `WIFI_OFF`                 | Wi-Fi is switched off.                                                                                                                                                                                      |
+| `WIFI_LOCATION_PERMISSION` | The user has not given Location permission.                                                                                                                                                                 |
+| `WIFI_NOT_SAVED`           | `deleteConnection`: there is no saved network with that name.                                                                                                                                               |
+| `WIFI_NOT_AVAILABLE`       | There is no Wi-Fi adapter, no interface with the name given to `init`, or the system's Wi-Fi service is missing or not running. Also when automatic configuration is turned off for the adapter in Windows. |
+| `WIFI_NOT_SUPPORTED`       | This system, or this kind of network, is not supported.                                                                                                                                                     |
+| `WIFI_ACCESS_DENIED`       | The system does not let this user do it.                                                                                                                                                                    |
+| `WIFI_INVALID_ARGUMENT`    | The `ssid` or `password` cannot be right, such as a missing `ssid`.                                                                                                                                         |
+| `WIFI_FAILED`              | Anything else. The message says what the system reported.                                                                                                                                                   |
+
+### Connecting
+
+On macOS, always give the password of a protected network, even if it is already saved: macOS does not look it up for `connect`. The password is briefly visible to other users logged in to the same Mac, in its list of running programs, because Apple's `networksetup` only takes it that way. This is not so on Windows and Linux.
+
+After `disconnect`, macOS does not rejoin that network by itself for a while, the same as when the user leaves it from the Wi-Fi menu. It may join another saved network.
+
+On Windows and Linux:
+
+- If the network is already saved, the saved password is tried first. The one you gave is only used, and saved, if that one is refused.
+- A new network is saved once it was joined successfully, so the computer reconnects to it later. Use `deleteConnection` to remove it.
+- Enterprise (802.1X) networks only work if they are already saved.
+
+A hidden network has to be saved on the computer before `connect` can join it.
+
+## Coming from node-wifi
+
+The functions have the same names and arguments, so most code works after changing the package name. These differ:
+
+- `init` is optional, and functions reject instead of throwing.
+- `security` uses the same words everywhere. Open networks are `'none'`: compare with that, not with `'NONE'` or `'Open'`. Linux says `WPA`, not `WPA1`.
+- `security_flags` is always a list of ciphers. On Linux it was an object.
+- `mode` is one of the words above, not `'Infra'` or `'Infrastructure'`.
+- `bssid` and `mac` are lower case.
+- Unknown values are `null`.
+- Errors have a `code`. Use that rather than the message.
+- macOS and Windows need [Location permission](#macos-and-location-permission) to show network names.
+- `deleteConnection` works on Windows, and `disconnect` on macOS.
 
 ## Platforms compatibility
 
@@ -167,7 +166,7 @@ This project is tested with operating systems:
 
 Linux:
 
-- network-manager (nmcli)
+- NetworkManager 1.12 or later (`nmcli`)
 
 Windows:
 
@@ -236,22 +235,6 @@ Windows asks once. After that, the user can change the answer in Settings > Priv
 
 Without permission, those functions reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`, the same as on macOS. Its `networks` is empty, because Windows gives no results at all.
 
-### Connecting
-
-`connect` resolves once the computer has joined the network, and rejects if it could not. The error's `code` is `'WIFI_AUTH_FAILED'` when the password was refused.
-
-On macOS, always give the password of a protected network, even if it is already saved: macOS does not look it up for `connect`.
-
-After `disconnect`, macOS does not rejoin that network by itself for a while, the same as when the user leaves it from the Wi-Fi menu. It may join another saved network.
-
-On Windows and Linux:
-
-- If the network is already saved, the saved password is tried first. The one you gave is only used, and saved, if that one is refused.
-- A new network is saved once it was joined successfully, so the computer reconnects to it later. Use `deleteConnection` to remove it.
-- Enterprise (802.1X) networks only work if they are already saved.
-
-`code` is `'WIFI_NOT_AVAILABLE'` when the system's Wi-Fi service is missing or not running, or when automatic configuration is turned off for the Wi-Fi adapter in Windows.
-
 ## Contribute
 
 Please read [development guidelines](./CONTRIBUTING.md) before proposing a pull request.
@@ -269,6 +252,6 @@ Please read [development guidelines](./CONTRIBUTING.md) before proposing a pull 
 - [x] use github actions
 - [ ] add unit tests (in progress)
 - [ ] rewrite the library using ES7 (in progress)
-- [ ] harmonize security flags and modes
+- [x] harmonize security flags and modes
 - [ ] install commitizen
 - [ ] use xml to stabilize parsers

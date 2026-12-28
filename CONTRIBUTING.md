@@ -82,7 +82,7 @@ If you fix a bug related to a parser, please provide a log of a command standard
 output. For example for a scan, use `node scripts/scan.js > file.log` (Linux) to generate a
 log file. Check unit tests for more details.
 
-CI also runs the Linux functions through the real `nmcli`, against simulated access points. To do the same on a throwaway Ubuntu virtual machine, run `sudo scripts/simulated-wifi/setup.sh` and then `sudo node scripts/simulated-wifi/run.js`. Never use a computer you need: it changes the network setup.
+CI also runs the Linux functions through the real `nmcli`, against simulated access points. To do the same on a throwaway Ubuntu virtual machine, run `sudo scripts/simulated-wifi/setup.sh` and then `sudo LANG=de_DE.UTF-8 LANGUAGE=de node scripts/simulated-wifi/run.js` (it checks that a German desktop works too). Never use a computer you need: it changes the network setup.
 
 ## Testing on a real computer
 
