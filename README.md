@@ -236,14 +236,19 @@ Windows asks once. After that, the user can change the answer in Settings > Priv
 
 Without permission, those functions reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`, the same as on macOS. Its `networks` is empty, because Windows gives no results at all.
 
-### Connecting on Windows and Linux
+### Connecting
 
-- `connect` resolves once the computer has joined the network, and rejects if it could not. The error's `code` is `'WIFI_AUTH_FAILED'` when the password was refused.
+`connect` resolves once the computer has joined the network, and rejects if it could not. The error's `code` is `'WIFI_AUTH_FAILED'` when the password was refused.
+
+On macOS, always give the password of a protected network, even if it is already saved: macOS does not look it up for `connect`.
+
+On Windows and Linux:
+
 - If the network is already saved, the saved password is tried first. The one you gave is only used, and saved, if that one is refused.
 - A new network is saved once it was joined successfully, so the computer reconnects to it later. Use `deleteConnection` to remove it.
 - Enterprise (802.1X) networks only work if they are already saved.
 
-`code` is `'WIFI_NOT_AVAILABLE'` when the system's Wi-Fi service is missing or not running.
+`code` is `'WIFI_NOT_AVAILABLE'` when the system's Wi-Fi service is missing or not running, or when automatic configuration is turned off for the Wi-Fi adapter in Windows.
 
 ## Contribute
 

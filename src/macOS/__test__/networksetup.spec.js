@@ -77,6 +77,30 @@ describe('parseConnect', () => {
       'Could not find network foo.'
     );
   });
+
+  it('recognizes a refused password', async () => {
+    const output = await unlog(log('connect-wrong-password.log'));
+    let error;
+    try {
+      parseConnect(output);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toMatchObject({ code: 'WIFI_AUTH_FAILED' });
+  });
+
+  it('gives other failures no code', () => {
+    let error;
+    try {
+      parseConnect(
+        'Failed to join network Error: -3912.\nError: -3900  tmpErr'
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error.message).toMatch('tmpErr');
+    expect(error.code).toBeUndefined();
+  });
 });
 
 describe('parseDelete', () => {

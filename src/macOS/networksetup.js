@@ -34,7 +34,11 @@ const deleteCommand = (iface, accessPoint) => ({
 // ...", "Failed to join network ...").
 const parseConnect = stdout => {
   const message = (stdout || '').trim();
-  if (message) throw new Error(message);
+  if (!message) return;
+  const error = new Error(message);
+  // CoreWLAN's kCWChallengeFailureErr, which is what a wrong password gives.
+  if (/^Error: -3912\b/m.test(message)) error.code = 'WIFI_AUTH_FAILED';
+  throw error;
 };
 
 const parseDelete = stdout => {
