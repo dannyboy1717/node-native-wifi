@@ -12,7 +12,9 @@ DIR=/run/simulated-wifi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q > /dev/null
-apt-get install -qy network-manager hostapd dnsmasq-base iw wireless-regdb > /dev/null
+# German, because the test runs as on a German desktop.
+apt-get install -qy network-manager hostapd dnsmasq-base iw wireless-regdb \
+  language-pack-de > /dev/null
 
 # Some kernels include the simulator, others have it in a package of its own.
 if ! modinfo mac80211_hwsim > /dev/null 2>&1; then

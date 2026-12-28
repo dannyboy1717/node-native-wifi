@@ -245,12 +245,24 @@ const testNames = async namesHidden => {
   );
 };
 
+const testMissingNetwork = () =>
+  step(
+    'connecting to a network that is not there',
+    () =>
+      wifi.connect({ ssid: MISSING_SSID, password: WRONG_PASSWORD }).then(
+        () => ({ code: 'none, it worked' }),
+        ({ code, message }) => ({ code, message: scrub(message) })
+      ),
+    ({ code }) =>
+      code === 'WIFI_NOT_FOUND' ? undefined : `Expected that, got: ${code}`
+  );
+
 const testUnknownNetwork = () =>
   step('deleteConnection on an unknown network', async () => {
     try {
       await wifi.deleteConnection({ ssid: MISSING_SSID });
     } catch (error) {
-      if (error.message.includes('not available for this OS')) throw error;
+      if (error.code !== 'WIFI_NOT_SAVED') throw error;
       return { rejected: true };
     }
     throw new Error('Resolved, but should have failed');
@@ -335,7 +347,7 @@ const testAsNewNetwork = async ({ ssid, password }) => {
       () => ({ deleted: true }),
       error => {
         // Nothing to forget is fine. Other failures are not.
-        if (/not (a saved|found)/.test(error.message)) {
+        if (error.code === 'WIFI_NOT_SAVED') {
           return { deleted: false, note: 'It was not saved.' };
         }
         throw error;
@@ -356,7 +368,7 @@ const testAsNewNetwork = async ({ ssid, password }) => {
       ),
     ({ refused, code }) => {
       if (!refused) return 'It was accepted';
-      return isMac || code === 'WIFI_AUTH_FAILED'
+      return code === 'WIFI_AUTH_FAILED'
         ? undefined
         : `Expected the code WIFI_AUTH_FAILED, got: ${code}`;
     }
@@ -468,6 +480,7 @@ const testConnection = async () => {
   console.log('');
   try {
     await leave('disconnect');
+    await testMissingNetwork();
     if (forget) await testAsNewNetwork(network);
     else steps.push({ name: 'joining as a new network', skipped: true });
     await join('connect', network);
@@ -541,7 +554,7 @@ const main = async () => {
     );
   }
 
-  wifi.init({ iface: process.env.WIFI_IFACE || null });
+  wifi.init({ iface: process.env.WIFI_IFACE });
 
   // Saved whatever happens, so a run stopped at a prompt still leaves a report.
   try {

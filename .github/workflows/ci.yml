@@ -63,7 +63,7 @@ jobs:
             echo "::error title=Setup failed::$(tail -60 setup.log | tr -d '\r' | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
             exit 1
           fi
-      - run: sudo --preserve-env=GITHUB_ACTIONS "$(which node)" scripts/simulated-wifi/run.js
+      - run: sudo --preserve-env=GITHUB_ACTIONS LANG=de_DE.UTF-8 LANGUAGE=de "$(which node)" scripts/simulated-wifi/run.js
       - run: sudo --preserve-env=GITHUB_ACTIONS NODE="$(which node)" scripts/simulated-wifi/device-test.sh
 
   prebuild:
