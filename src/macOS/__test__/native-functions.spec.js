@@ -56,6 +56,45 @@ describe('mac scan', () => {
     });
   });
 
+  describe('while macOS uses the Wi-Fi hardware', () => {
+    const busy = Object.assign(new Error('Resource busy'), { code: 'EBUSY' });
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('tries again until it is free', async () => {
+      const scan = jest
+        .fn()
+        .mockRejectedValueOnce(busy)
+        .mockRejectedValueOnce(busy)
+        .mockResolvedValue([visible]);
+      withNative({ scan });
+
+      const networks = macScan({ iface: 'en1' });
+      await jest.advanceTimersByTimeAsync(2000);
+
+      await expect(networks).resolves.toHaveLength(1);
+      expect(scan.mock.calls).toEqual([['en1'], ['en1'], ['en1']]);
+    });
+
+    it('gives up after ten seconds', async () => {
+      withNative({ scan: jest.fn().mockRejectedValue(busy) });
+
+      const outcome = expect(macScan({})).rejects.toBe(busy);
+      await jest.advanceTimersByTimeAsync(10000);
+
+      await outcome;
+    });
+
+    it('does not repeat other failures', async () => {
+      const scan = jest.fn().mockRejectedValue(new Error('Failed'));
+      withNative({ scan });
+
+      await expect(macScan({})).rejects.toThrow('Failed');
+      expect(scan).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('resolves an empty list when nothing is in range', async () => {
     withNative({ scan: jest.fn().mockResolvedValue([]) });
     await expect(macScan({})).resolves.toEqual([]);

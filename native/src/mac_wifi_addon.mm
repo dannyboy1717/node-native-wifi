@@ -136,6 +136,8 @@ CWInterface *findInterface(const std::string &name) {
 
 const char kNotAvailable[] = "WIFI_NOT_AVAILABLE";
 const char kOff[] = "WIFI_OFF";
+// Not for apps: scan.js tries again
+const char kBusy[] = "EBUSY";
 
 std::string noInterfaceMessage(const std::string &name) {
     return name.empty() ? "No Wi-Fi adapter was found"
@@ -242,7 +244,8 @@ public:
             NSError *error = nil;
             NSSet<CWNetwork *> *networks = [iface scanForNetworksWithSSID:nil error:&error];
             if (error != nil) {
-                SetError(errorMessage(error));
+                bool isBusy = error.code == EBUSY && [error.domain isEqualToString:NSPOSIXErrorDomain];
+                Fail(isBusy ? kBusy : "", errorMessage(error));
                 return;
             }
 
