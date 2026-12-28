@@ -2,7 +2,12 @@
 
 This project follows [semantic versioning](https://semver.org).
 
-## 1.0.0 (not released yet)
+## 1.0.0-beta.2 (not released yet)
+
+- macOS: `scan` waits up to ten seconds when macOS is using the Wi-Fi hardware, such as right after the user allows Location. It used to reject with `WIFI_FAILED`.
+- The README explains how to use the package with a bundler and in a packaged Electron app.
+
+## 1.0.0-beta.1 (2026-12-28)
 
 The first version of node-native-wifi, based on node-wifi 2.0.16. For older versions, see the [changelog of node-wifi](https://github.com/friedrith/node-wifi/blob/master/CHANGELOG.md). The README lists [what to change when coming from it](./README.md#coming-from-node-wifi).
 
