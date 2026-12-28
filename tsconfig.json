@@ -1,0 +1,12 @@
+{
+  // Only for checking index.d.ts, the way a project that uses the package would.
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2022",
+    "strict": true,
+    "noEmit": true,
+    "types": [],
+    "paths": { "node-native-wifi": ["./index.d.ts"] }
+  },
+  "files": ["__type-tests__/commonjs.cts", "__type-tests__/module.mts"]
+}

@@ -56,6 +56,8 @@ if (addonFunctions.length > 0) {
   }
 }
 
+assert.ok(fs.existsSync(path.join(installed, 'index.d.ts')), 'types');
+
 const files = fs.readdirSync(installed, { recursive: true }).map(String);
 const unwanted = files.filter(file => /__test__|\.log$|\.gyp$/.test(file));
 assert.deepStrictEqual(unwanted, [], 'development files in the package');

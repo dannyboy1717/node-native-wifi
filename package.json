@@ -1,17 +1,31 @@
 {
   "name": "node-native-wifi",
   "version": "2.0.16",
-  "description": "NodeJS tool to manage wifi",
+  "description": "Wi-Fi for Node.js and Electron on macOS, Windows and Linux: scan, connect, disconnect and manage saved networks",
   "keywords": [
     "wifi",
-    "multiplatform",
-    "node"
+    "wi-fi",
+    "wlan",
+    "wireless",
+    "network",
+    "ssid",
+    "scan",
+    "electron",
+    "macos",
+    "windows",
+    "linux",
+    "native",
+    "corewlan",
+    "networkmanager",
+    "nmcli",
+    "node-wifi"
   ],
-  "author": "Thibault Friedrich",
+  "author": "Daniel Hughes",
   "contributors": [
     "Thibault Friedrich <thibault.friedrich@gmail.com> (https://thibaultfriedrich.io)"
   ],
   "license": "MIT",
+  "homepage": "https://github.com/dannyboy1717/node-native-wifi#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/dannyboy1717/node-native-wifi.git"
@@ -23,7 +37,9 @@
     "registry": "https://registry.npmjs.org/"
   },
   "main": "src/wifi.js",
+  "types": "index.d.ts",
   "files": [
+    "index.d.ts",
     "src/",
     "!src/**/__test__/",
     "!src/**/__logs__/",
@@ -46,17 +62,17 @@
     "node-addon-api": "^8.9.2",
     "prebuildify": "^6.0.1",
     "prettier": "^3.10.3",
-    "standard-version": "^9.3.1"
+    "typescript": "^7.1.2"
   },
   "scripts": {
     "build:native": "cd native && node-gyp configure && node-gyp build",
     "prebuilds": "node scripts/prebuild.js",
     "prepack": "node scripts/check-prebuilds.js",
     "test": "jest",
+    "test:types": "tsc",
     "lint": "eslint .",
-    "format": "prettier --check \"{src,native,scripts,test}/**/*.js\" \"*.js\"",
-    "format:fix": "prettier --write \"{src,native,scripts,test}/**/*.js\" \"*.js\"",
-    "release": "standard-version"
+    "format": "prettier --check \"{src,native,scripts,test}/**/*.js\" \"__type-tests__/*\" \"*.{js,ts}\"",
+    "format:fix": "prettier --write \"{src,native,scripts,test}/**/*.js\" \"__type-tests__/*\" \"*.{js,ts}\""
   },
   "dependencies": {
     "node-gyp-build": "^4.8.4"
