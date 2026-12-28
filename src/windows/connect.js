@@ -1,19 +1,37 @@
+const { wifiError } = require('../utils/errors');
 const { getNative } = require('../utils/native');
-const { requireInterfaces } = require('./interfaces');
+const { readEach, requireRadios } = require('./interfaces');
 const { withLocationError } = require('./location');
-const { buildProfile, pickNetwork, profileName } = require('./profile');
+const {
+  buildProfile,
+  isProfileFor,
+  pickNetwork,
+  profileName
+} = require('./profile');
 const { ssidToHex } = require('./ssid');
 
 // The first interface that sees the network, with everything it offers under
 // that name.
 const findNetwork = async (interfaces, ssid) => {
-  for (const { id } of interfaces) {
-    const networks = (await getNative().networks(id)).filter(
+  const found = await readEach(interfaces, async ({ id }) => ({
+    id,
+    networks: (await getNative().networks(id)).filter(
       network => network.ssid === ssid
-    );
-    if (networks.length > 0) return { id, networks };
-  }
-  return null;
+    )
+  }));
+  return found.find(({ networks }) => networks.length > 0);
+};
+
+// Windows overwrites a profile with the same name, and the user can have given
+// this name to the profile of another network.
+const freeProfileName = async (id, ssid) => {
+  const others = (await getNative().profiles(id))
+    .filter(profile => !isProfileFor(profile, ssid))
+    .map(profile => profile.name);
+  const wanted = profileName(ssid);
+  let name = wanted;
+  for (let i = 2; others.includes(name); i++) name = `${wanted} (${i})`;
+  return name;
 };
 
 const connect = (config, accessPoint) =>
@@ -21,7 +39,7 @@ const connect = (config, accessPoint) =>
     const native = getNative();
     const { password } = accessPoint;
     const ssid = ssidToHex(accessPoint.ssid);
-    const interfaces = await requireInterfaces(config);
+    const interfaces = await requireRadios(config);
 
     let found = await findNetwork(interfaces, ssid);
     if (!found) {
@@ -29,7 +47,10 @@ const connect = (config, accessPoint) =>
       found = await findNetwork(interfaces, ssid);
     }
     if (!found) {
-      throw new Error(`The network "${accessPoint.ssid}" was not found`);
+      throw wifiError(
+        'WIFI_NOT_FOUND',
+        `The network "${accessPoint.ssid}" was not found`
+      );
     }
     const { id, networks } = found;
 
@@ -55,22 +76,22 @@ const connect = (config, accessPoint) =>
     // Join with a temporary profile and save it only once it works, so a wrong
     // password never replaces a good one or leaves anything behind.
     const network = pickNetwork(networks) || networks[0];
-    const profile = buildProfile(network, password);
     await native.connect(id, {
       ssid,
-      profile,
+      profile: buildProfile(network, password),
       temporary: true,
       adhoc: network.adhoc
     });
 
-    const name = saved ? saved.profile : profileName(ssid);
-    await native
-      .saveProfile(
+    try {
+      const name = saved ? saved.profile : await freeProfileName(id, ssid);
+      await native.saveProfile(
         id,
         buildProfile(network, password, { name, autoConnect: true })
-      )
+      );
+    } catch {
       // Connected all the same. A device policy can forbid saving networks.
-      .catch(() => {});
+    }
   });
 
 module.exports = connect;

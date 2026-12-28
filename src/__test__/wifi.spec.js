@@ -4,10 +4,9 @@ const setPlatform = platform =>
   Object.defineProperty(process, 'platform', { value: platform });
 
 const mockPlatform = {
-  scan: jest.fn(config => Promise.resolve([{ ssid: 'Home', config }])),
-  connect: jest.fn(() => Promise.resolve()),
-  disconnect: jest.fn(() => Promise.resolve()),
-  getCurrentConnections: jest.fn(() => Promise.resolve([]))
+  scan: jest.fn(),
+  connect: jest.fn(),
+  deleteConnection: jest.fn()
 };
 
 jest.mock('../macOS', () => mockPlatform);
@@ -22,68 +21,76 @@ const loadWifi = () => {
   return wifi;
 };
 
+beforeEach(() => {
+  mockPlatform.scan.mockImplementation(async ({ iface }) => [{ iface }]);
+  mockPlatform.connect.mockResolvedValue(undefined);
+  setPlatform('linux');
+});
+
 afterEach(() => {
   setPlatform(realPlatform);
-  jest.clearAllMocks();
+  jest.resetAllMocks();
 });
 
 describe('wifi', () => {
-  it('throws before init', () => {
-    const wifi = loadWifi();
-    expect(() => wifi.scan()).toThrow('ERROR : use init before');
-  });
-
-  it('throws on an unsupported OS', () => {
-    setPlatform('aix');
-    const wifi = loadWifi();
-    expect(() => wifi.init()).toThrow('ERROR : UNRECOGNIZED OS');
-  });
-
-  it.each(['darwin', 'linux', 'win32'])(
-    'passes the config to the %s functions',
-    async platform => {
+  it('works without init, on every system', async () => {
+    for (const platform of ['darwin', 'linux', 'win32']) {
       setPlatform(platform);
-      const wifi = loadWifi();
-      wifi.init({ iface: 'wlan0' });
-
-      await expect(wifi.scan()).resolves.toEqual([
-        { ssid: 'Home', config: { debug: false, iface: 'wlan0' } }
-      ]);
+      await expect(loadWifi().scan()).resolves.toEqual([{ iface: null }]);
     }
-  );
+  });
 
-  it('passes arguments through and supports callbacks', done => {
-    setPlatform('linux');
-    const wifi = loadWifi();
-    wifi.init();
+  it('uses the interface from the last init, also when destructured', async () => {
+    const { init, scan } = loadWifi();
+    init({ iface: 'wlan0' });
+    await expect(scan()).resolves.toEqual([{ iface: 'wlan0' }]);
+    init();
+    await expect(scan()).resolves.toEqual([{ iface: null }]);
+  });
 
+  it('supports callbacks', done => {
     const accessPoint = { ssid: 'Home', password: 'secret' };
-    wifi.connect(accessPoint, error => {
+    loadWifi().connect(accessPoint, error => {
       expect(error).toBeNull();
       expect(mockPlatform.connect).toHaveBeenCalledWith(
-        { debug: false, iface: null },
+        expect.objectContaining({ iface: null }),
         accessPoint
       );
       done();
     });
   });
 
-  it('throws for functions a platform does not have', () => {
-    setPlatform('win32');
-    const wifi = loadWifi();
-    wifi.init();
-    expect(() => wifi.deleteConnection({ ssid: 'Home' })).toThrow(
-      'ERROR : not available for this OS'
-    );
+  it('gives the callback a mistake in the arguments', done => {
+    loadWifi().connect(error => {
+      expect(error.code).toBe('WIFI_INVALID_ARGUMENT');
+      expect(mockPlatform.connect).not.toHaveBeenCalled();
+      done();
+    });
   });
 
-  it('resets the interface on a later init', async () => {
-    setPlatform('darwin');
+  it('rejects instead of throwing', async () => {
     const wifi = loadWifi();
-    wifi.init({ iface: 'en1' });
-    wifi.init({});
+    await expect(wifi.connect()).rejects.toMatchObject({
+      code: 'WIFI_INVALID_ARGUMENT'
+    });
+    setPlatform('aix');
+    wifi.init();
+    await expect(wifi.scan()).rejects.toMatchObject({
+      code: 'WIFI_NOT_SUPPORTED'
+    });
+  });
 
-    const [network] = await wifi.scan();
-    expect(network.config.iface).toBeNull();
+  it('gives every error a documented code', async () => {
+    const strange = Object.assign(new Error('no'), { code: 'ENOENT' });
+    mockPlatform.scan.mockRejectedValueOnce(strange);
+    await expect(loadWifi().scan()).rejects.toMatchObject({
+      code: 'WIFI_FAILED',
+      message: 'no',
+      cause: strange
+    });
+
+    const known = Object.assign(new Error('off'), { code: 'WIFI_OFF' });
+    mockPlatform.scan.mockRejectedValueOnce(known);
+    await expect(loadWifi().scan()).rejects.toBe(known);
   });
 });

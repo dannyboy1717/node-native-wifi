@@ -2,6 +2,8 @@
 // interface name. Ask CoreWLAN for the default one, since Wi-Fi is not en0
 // on every Mac, and fall back to en0 if the native module is unavailable.
 
+const { notSaved, wifiError } = require('../utils/errors');
+const execute = require('../utils/executer');
 const { getNative } = require('./native');
 
 const NETWORKSETUP = '/usr/sbin/networksetup';
@@ -15,38 +17,51 @@ const interfaceName = config => {
   }
 };
 
-const connectCommand = (iface, accessPoint) => {
-  const args = ['-setairportnetwork', iface, accessPoint.ssid];
-  // Open networks have none, and execFile would send the text "undefined".
-  if (accessPoint.password !== undefined && accessPoint.password !== null) {
-    args.push(accessPoint.password);
-  }
-  return { cmd: NETWORKSETUP, args };
+const connectCommand = (iface, { ssid, password }) => ({
+  cmd: NETWORKSETUP,
+  // Open networks have no password, and execFile would send "undefined".
+  args: ['-setairportnetwork', iface, ssid, ...(password ? [password] : [])]
+});
+
+const deleteCommand = (iface, ssid) => ({
+  cmd: NETWORKSETUP,
+  args: ['-removepreferredwirelessnetwork', iface, ssid]
+});
+
+// The numbers are CoreWLAN's (CWErr in CoreWLANTypes.h).
+const CODES_BY_OUTPUT = [
+  [/^Error: -3912\b/m, 'WIFI_AUTH_FAILED'], // kCWChallengeFailureErr
+  [/^Error: -3905\b/m, 'WIFI_TIMEOUT'], // kCWTimeoutErr
+  [/^Could not find network /m, 'WIFI_NOT_FOUND'],
+  [/ is not a Wi-Fi interface/, 'WIFI_NOT_AVAILABLE']
+];
+
+const failure = output => {
+  const [, code = 'WIFI_FAILED'] =
+    CODES_BY_OUTPUT.find(([pattern]) => pattern.test(output)) || [];
+  return wifiError(code, output);
 };
 
-const deleteCommand = (iface, accessPoint) => ({
-  cmd: NETWORKSETUP,
-  args: ['-removepreferredwirelessnetwork', iface, accessPoint.ssid]
-});
+const run = command =>
+  execute(command).catch(error => {
+    const output = `${error.stdout || ''}${error.stderr || ''}`.trim();
+    throw output ? failure(output) : error;
+  });
 
 // networksetup exits 0 even when joining fails, and on success it prints
 // nothing, so any output is the failure message ("Could not find network
 // ...", "Failed to join network ...").
 const parseConnect = stdout => {
   const message = (stdout || '').trim();
-  if (!message) return;
-  const error = new Error(message);
-  // CoreWLAN's kCWChallengeFailureErr, which is what a wrong password gives.
-  if (/^Error: -3912\b/m.test(message)) error.code = 'WIFI_AUTH_FAILED';
-  throw error;
+  if (message) throw failure(message);
 };
 
-const parseDelete = stdout => {
+const parseDelete = (stdout, ssid) => {
   if (
     stdout &&
     stdout.includes('was not found in the preferred networks list')
   ) {
-    throw new Error(stdout.trim());
+    throw notSaved(ssid);
   }
 };
 
@@ -55,5 +70,6 @@ module.exports = {
   connectCommand,
   deleteCommand,
   parseConnect,
-  parseDelete
+  parseDelete,
+  run
 };

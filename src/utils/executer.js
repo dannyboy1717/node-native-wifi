@@ -23,13 +23,18 @@ const safeError = (cmd, error, stdout = '', stderr = '') => {
 
 // Runs a command and resolves with its stdout. On failure the error also
 // carries stdout and stderr, since some tools print their errors there.
-module.exports = ({ cmd, args }) =>
+// `input` goes to the command's standard input, which other users cannot see,
+// unlike its arguments.
+module.exports = ({ cmd, args, input }) =>
   new Promise((resolve, reject) => {
     try {
-      execFile(cmd, args, { env }, (error, stdout, stderr) => {
+      const child = execFile(cmd, args, { env }, (error, stdout, stderr) => {
         if (error) reject(safeError(cmd, error, stdout, stderr));
         else resolve(stdout);
       });
+      // The command can end without reading it. Its result says why.
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
     } catch (error) {
       // Thrown for arguments Node refuses, such as text with a null byte.
       reject(safeError(cmd, error));

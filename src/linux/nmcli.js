@@ -1,20 +1,8 @@
 const execute = require('../utils/executer');
+const { wifiError } = require('../utils/errors');
 
 // Helpers for nmcli's terse output (--terse): one record per line, fields
 // separated by ':', with ':' and '\' inside a value escaped as '\:' and '\\'.
-
-const WIFI_FIELDS = [
-  'active',
-  'ssid',
-  'bssid',
-  'mode',
-  'chan',
-  'freq',
-  'signal',
-  'security',
-  'wpa-flags',
-  'rsn-flags'
-];
 
 const splitTerseLine = line => {
   const fields = [];
@@ -49,22 +37,20 @@ const parseTerse = (stdout, fieldNames) =>
       )
     );
 
-const isBssid = value => /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(value);
+const CODES_BY_MESSAGE = [
+  [/Secrets were required/, 'WIFI_AUTH_FAILED'],
+  [/No network with SSID|Wi-Fi network could not be found/, 'WIFI_NOT_FOUND'],
+  [/not authorized|insufficient privileges/i, 'WIFI_ACCESS_DENIED']
+];
 
 // nmcli prints its errors as "Error: ...", on stderr and sometimes stdout.
 const errorFromOutput = output => {
-  if (output && output.includes('Error: ')) {
-    const error = new Error(output.replace('Error: ', '').trim());
-    if (error.message.includes('Secrets were required')) {
-      error.code = 'WIFI_AUTH_FAILED';
-    }
-    return error;
-  }
-  return null;
+  if (!output || !output.includes('Error: ')) return null;
+  const message = output.replace('Error: ', '').trim();
+  const [, code = 'WIFI_FAILED'] =
+    CODES_BY_MESSAGE.find(([pattern]) => pattern.test(message)) || [];
+  return wifiError(code, message);
 };
-
-const notAvailable = message =>
-  Object.assign(new Error(message), { code: 'WIFI_NOT_AVAILABLE' });
 
 // nmcli's exit codes
 const TIMEOUT = 3;
@@ -72,13 +58,14 @@ const NOT_RUNNING = 8;
 
 const explain = error => {
   if (error.code === 'ENOENT') {
-    return notAvailable(
+    return wifiError(
+      'WIFI_NOT_AVAILABLE',
       'nmcli was not found. Install NetworkManager (the network-manager ' +
         'package on Debian and Ubuntu).'
     );
   }
   if (error.code === NOT_RUNNING) {
-    return notAvailable('NetworkManager is not running.');
+    return wifiError('WIFI_NOT_AVAILABLE', 'NetworkManager is not running.');
   }
   const explained =
     errorFromOutput(error.stderr) || errorFromOutput(error.stdout) || error;
@@ -86,17 +73,10 @@ const explain = error => {
   return explained;
 };
 
-// Runs a command and resolves with its stdout, or rejects with what nmcli said.
-const run = command =>
-  execute(command).catch(error => {
+// Runs nmcli and resolves with its stdout, or rejects with what it said.
+const run = (args, input) =>
+  execute({ cmd: 'nmcli', args, input }).catch(error => {
     throw explain(error);
   });
 
-module.exports = {
-  run,
-  WIFI_FIELDS,
-  splitTerseLine,
-  parseTerse,
-  isBssid,
-  errorFromOutput
-};
+module.exports = { run, splitTerseLine, parseTerse, errorFromOutput };

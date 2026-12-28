@@ -22,6 +22,7 @@ Napi::Value ToJs(Napi::Env env, const wlan::Interface& value) {
     object.Set("name", value.name);
     object.Set("description", value.description);
     object.Set("connected", Napi::Boolean::New(env, value.connected));
+    object.Set("radioOn", Napi::Boolean::New(env, value.radioOn));
     return object;
 }
 

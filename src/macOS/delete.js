@@ -1,9 +1,11 @@
-const execute = require('../utils/executer');
-const { interfaceName, deleteCommand, parseDelete } = require('./networksetup');
+const {
+  deleteCommand,
+  interfaceName,
+  parseDelete,
+  run
+} = require('./networksetup');
 
-const deleteConnection = (config, accessPoint) =>
-  Promise.resolve()
-    .then(() => execute(deleteCommand(interfaceName(config), accessPoint)))
-    .then(parseDelete);
+const deleteConnection = async (config, { ssid }) =>
+  parseDelete(await run(deleteCommand(interfaceName(config), ssid)), ssid);
 
 module.exports = deleteConnection;

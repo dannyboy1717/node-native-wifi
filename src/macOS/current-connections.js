@@ -1,21 +1,10 @@
-const { getNative, locationAuthorization } = require('./native');
-const {
-  transformConnection,
-  isRedacted,
-  locationPermissionError
-} = require('./native-transform');
+const { getNative } = require('./native');
+const { toConnection, requireNames } = require('./native-transform');
 
-const getCurrentConnections = config =>
-  Promise.resolve()
-    .then(() => getNative().currentConnections(config.iface || null))
-    .then(connections => {
-      const result = connections.map(transformConnection);
-      if (isRedacted(connections)) {
-        return locationAuthorization().then(authorization => {
-          throw locationPermissionError(result, authorization);
-        });
-      }
-      return result;
-    });
+const getCurrentConnections = async config => {
+  const connections = await getNative().currentConnections(config.iface);
+  await requireNames(connections, toConnection);
+  return connections.map(toConnection);
+};
 
 module.exports = getCurrentConnections;

@@ -1,9 +1,8 @@
 // Since Windows 11 24H2, Windows refuses to list networks to an app until the
 // user lets it use their location.
 
+const { wifiError } = require('../utils/errors');
 const { getNative } = require('../utils/native');
-
-const LOCATION_PERMISSION_CODE = 'WIFI_LOCATION_PERMISSION';
 
 // Only these calls depend on location. Others can be refused too, such as
 // using a profile that belongs to an administrator, for other reasons.
@@ -34,16 +33,17 @@ const toStatus = access => {
 };
 
 const locationPermissionError = status => {
-  const error = new Error(
+  const error = wifiError(
+    'WIFI_LOCATION_PERMISSION',
     'Windows does not let this app see Wi-Fi networks without access to the ' +
       `location (status: ${status}). The user can allow it in Settings > ` +
       'Privacy & security > Location, including "Let desktop apps access ' +
       'your location".'
   );
-  error.code = LOCATION_PERMISSION_CODE;
-  error.networks = [];
-  error.locationAuthorization = { status };
-  return error;
+  return Object.assign(error, {
+    networks: [],
+    locationAuthorization: { status }
+  });
 };
 
 // Runs work and explains a refusal that is about location.
@@ -62,7 +62,6 @@ const withLocationError = async work => {
 };
 
 module.exports = {
-  LOCATION_PERMISSION_CODE,
   isLocationRefusal,
   toStatus,
   withLocationError

@@ -1,54 +1,63 @@
+const { requireWifi } = require('./devices');
 const { run, errorFromOutput } = require('./nmcli');
 const { listSaved, filterBySsid, deleteSaved } = require('./saved');
 
 // After a refused password NetworkManager waits about 10 seconds before it
 // tries that network again, so a second attempt needs more than that.
-const TIMEOUT_SECONDS = 30;
+const waitArgs = ['--wait', '30'];
 
-const waitArgs = ['-w', String(TIMEOUT_SECONDS)];
+const ifnameArgs = ({ iface }) => (iface ? ['ifname', iface] : []);
 
-const savedCommand = (config, uuid) => ({
-  cmd: 'nmcli',
-  args: [
-    ...waitArgs,
-    'connection',
-    'up',
-    'uuid',
-    uuid,
-    ...(config.iface ? ['ifname', config.iface] : [])
-  ]
-});
-
-const command = (config, accessPoint) => {
-  const args = [...waitArgs, 'device', 'wifi', 'connect', accessPoint.ssid];
-  if (accessPoint.password !== undefined && accessPoint.password !== null) {
-    args.push('password', accessPoint.password);
-  }
-  if (config.iface) {
-    args.push('ifname', config.iface);
-  }
-  return { cmd: 'nmcli', args };
-};
-
-const runConnect = async nmcliCommand => {
-  // Some versions report a failure but still exit with 0.
-  const error = errorFromOutput(await run(nmcliCommand));
+// Some versions report a failure but still exit with 0.
+const throwIfFailed = stdout => {
+  const error = errorFromOutput(stdout);
   if (error) throw error;
 };
 
-// Resolves with whether a saved connection worked. When none did, the password
-// given can still help, unless there is none or the network does not answer.
-const connectSaved = async (config, uuids, hasPassword) => {
-  for (const [index, uuid] of uuids.entries()) {
+const joinSaved = async (config, uuid) =>
+  throwIfFailed(
+    await run([
+      ...waitArgs,
+      'connection',
+      'up',
+      'uuid',
+      uuid,
+      ...ifnameArgs(config)
+    ])
+  );
+
+// With --ask nmcli reads the password from its input, where other users of the
+// computer cannot see it. It does not ask for open networks.
+const joinNew = async (config, { ssid, password }) => {
+  const args = [
+    ...waitArgs,
+    'device',
+    'wifi',
+    'connect',
+    ssid,
+    ...ifnameArgs(config)
+  ];
+  throwIfFailed(
+    await (password ? run(['--ask', ...args], `${password}\n`) : run(args))
+  );
+};
+
+// Resolves with whether a saved connection worked. The password given is only
+// worth trying when every saved one was refused: after any other failure, such
+// as no address from the router, the saved one may well be right.
+const connectSaved = async (config, uuids, password) => {
+  let failure = null;
+  for (const uuid of uuids) {
     try {
-      await runConnect(savedCommand(config, uuid));
+      await joinSaved(config, uuid);
       return true;
     } catch (error) {
-      const isLast = index === uuids.length - 1;
-      if (error.code === 'WIFI_TIMEOUT' || (isLast && !hasPassword)) {
-        throw error;
-      }
+      if (error.code === 'WIFI_TIMEOUT') throw error;
+      if (!failure || error.code !== 'WIFI_AUTH_FAILED') failure = error;
     }
+  }
+  if (failure && !(password && failure.code === 'WIFI_AUTH_FAILED')) {
+    throw failure;
   }
   return false;
 };
@@ -61,17 +70,17 @@ const removeLeftovers = async (savedBefore, ssid) => {
   if (leftovers.length > 0) await deleteSaved(leftovers);
 };
 
-const connect = async (config, accessPoint) => {
+const join = async (config, accessPoint) => {
   const { ssid, password } = accessPoint;
   const savedBefore = await listSaved();
 
   // Saved connections come first, because connecting with a password makes
   // nmcli overwrite the saved one, even when the new one turns out wrong.
   const saved = await filterBySsid(savedBefore, ssid);
-  if (await connectSaved(config, saved, Boolean(password))) return;
+  if (await connectSaved(config, saved, password)) return;
 
   try {
-    await runConnect(command(config, accessPoint));
+    await joinNew(config, accessPoint);
   } catch (error) {
     // Why it could not connect matters more than a failed clean-up.
     await removeLeftovers(savedBefore, ssid).catch(() => {});
@@ -79,5 +88,15 @@ const connect = async (config, accessPoint) => {
   }
 };
 
+const connect = async (config, accessPoint) => {
+  try {
+    await join(config, accessPoint);
+  } catch (error) {
+    if (!['WIFI_AUTH_FAILED', 'WIFI_TIMEOUT'].includes(error.code)) {
+      await requireWifi(config);
+    }
+    throw error;
+  }
+};
+
 module.exports = connect;
-module.exports.command = command;

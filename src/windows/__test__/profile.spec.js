@@ -17,11 +17,8 @@ const tag = (xml, name) => {
 };
 
 describe('ssid', () => {
-  it('counts bytes, not characters', () => {
+  it('uses the bytes of the name', () => {
     expect(ssidToHex('Café')).toBe('436166c3a9');
-    expect(() => ssidToHex('é'.repeat(17))).toThrow('1 to 32 bytes');
-    expect(() => ssidToHex('')).toThrow('1 to 32 bytes');
-    expect(() => ssidToHex(undefined)).toThrow('1 to 32 bytes');
   });
 
   it('reads hidden names as empty', () => {

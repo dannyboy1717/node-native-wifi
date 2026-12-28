@@ -35,6 +35,26 @@ describe('executer', () => {
     expect(error.message).toMatch(/failed: exit code 3$/);
   });
 
+  it('passes input to the command', async () => {
+    const script = 'process.stdin.pipe(process.stdout)';
+    await expect(
+      execute({ cmd: process.execPath, args: ['-e', script], input: 'abc' })
+    ).resolves.toBe('abc');
+  });
+
+  it('does not mind a command that ignores its input', async () => {
+    const args = ['-e', ''];
+    const input = 'a'.repeat(1e6);
+    await expect(execute({ cmd: process.execPath, args, input })).resolves.toBe(
+      ''
+    );
+  });
+
+  it('asks for English, whatever the desktop is set to', async () => {
+    const script = 'console.log(process.env.LC_ALL, process.env.LANGUAGE)';
+    await expect(run(script)).resolves.toMatch(/^(C|en_US)\.UTF-8 \n$/);
+  });
+
   it('leaves the arguments out when the command fails', async () => {
     const error = await failure(run('process.exitCode = 1', PASSWORD));
     expect(everythingIn(error)).not.toContain(PASSWORD);

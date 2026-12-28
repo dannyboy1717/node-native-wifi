@@ -1,11 +1,16 @@
 jest.mock('../native', () => ({
   getNative: jest.fn(),
+  isPoweredOn: jest.fn(() => true),
   locationAuthorization: jest.fn(() =>
     Promise.resolve({ status: 'notDetermined', servicesEnabled: true })
   )
 }));
+jest.mock('../../utils/executer', () => jest.fn());
 
-const { getNative } = require('../native');
+const execute = require('../../utils/executer');
+const { getNative, isPoweredOn } = require('../native');
+const macConnect = require('../connect');
+const macDeleteConnection = require('../delete');
 const macScan = require('../scan');
 const macCurrentConnections = require('../current-connections');
 const macDisconnect = require('../disconnect');
@@ -113,7 +118,7 @@ describe('mac disconnect', () => {
     const disconnect = jest.fn();
     withNative({ disconnect });
 
-    await macDisconnect({});
+    await macDisconnect({ iface: null });
     expect(disconnect).toHaveBeenCalledWith(null);
   });
 
@@ -126,6 +131,42 @@ describe('mac disconnect', () => {
     await expect(macDisconnect({ iface: 'nope' })).rejects.toThrow(
       'Wi-Fi interface "nope" not found'
     );
+  });
+});
+
+describe('mac connect', () => {
+  const accessPoint = { ssid: 'Home', password: 'secret' };
+
+  it('resolves when networksetup says nothing', async () => {
+    execute.mockResolvedValue('');
+    await expect(
+      macConnect({ iface: 'en1' }, accessPoint)
+    ).resolves.toBeUndefined();
+    expect(isPoweredOn).toHaveBeenCalledWith('en1');
+  });
+
+  it('says that Wi-Fi is off', async () => {
+    isPoweredOn.mockReturnValueOnce(false);
+    execute.mockClear();
+    await expect(
+      macConnect({ iface: 'en1' }, accessPoint)
+    ).rejects.toHaveProperty('code', 'WIFI_OFF');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('explains a failed command', async () => {
+    const stdout = 'en99 is not a Wi-Fi interface.\n** Error: Error.\n';
+    execute.mockRejectedValue(
+      Object.assign(new Error('networksetup failed'), { code: 10, stdout })
+    );
+    const expected = { code: 'WIFI_NOT_AVAILABLE' };
+    const config = { iface: 'en99' };
+    await expect(macConnect(config, accessPoint)).rejects.toMatchObject(
+      expected
+    );
+    await expect(
+      macDeleteConnection(config, { ssid: 'Home' })
+    ).rejects.toMatchObject(expected);
   });
 });
 

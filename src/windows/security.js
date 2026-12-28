@@ -37,18 +37,6 @@ const RSN_KEY_MANAGEMENT = {
 
 const WPA_KEY_MANAGEMENT = { 1: 'WPA-Enterprise', 2: 'WPA' };
 
-// The order security names are listed in, the same as on macOS.
-const ORDER = [
-  'WPA',
-  'WPA2',
-  'WPA3',
-  'WPA-Enterprise',
-  'WPA2-Enterprise',
-  'WPA3-Enterprise',
-  'OWE',
-  'WEP'
-];
-
 const splitElements = bytes => {
   const elements = [];
   let offset = 0;
@@ -81,12 +69,12 @@ const readSuites = (data, oui, keyManagement) => {
   return { ciphers: readList(CIPHERS), modes: readList(keyManagement) };
 };
 
-const unique = values => [...new Set(values)];
-
 const securityFromElements = (hex, privacy) => {
   const modes = [];
   const ciphers = [];
+  let hasWpa = false;
   const add = suites => {
+    hasWpa = true;
     modes.push(...suites.modes);
     ciphers.push(...suites.ciphers);
   };
@@ -102,14 +90,12 @@ const securityFromElements = (hex, privacy) => {
     }
   }
 
+  // Empty when the key management is one this does not know.
+  if (hasWpa) return { security: modes, ciphers };
   // Encrypted without saying how is what WEP looks like.
-  if (modes.length === 0 && privacy) {
-    return { security: 'WEP', security_flags: ['WEP'] };
-  }
-  return {
-    security: ORDER.filter(mode => modes.includes(mode)).join(' ') || 'NONE',
-    security_flags: unique(ciphers)
-  };
+  return privacy
+    ? { security: ['WEP'], ciphers: ['WEP'] }
+    : { security: ['none'], ciphers };
 };
 
 // Values of DOT11_AUTH_ALGORITHM and DOT11_CIPHER_ALGORITHM in the Windows SDK.
@@ -140,22 +126,18 @@ const AUTH_NAMES = {
   [AUTH.WPA3_ENTERPRISE]: 'WPA3-Enterprise'
 };
 
-const cipherName = cipher =>
-  cipher === CIPHER.WEP ? 'WEP' : CIPHERS[cipher] || undefined;
+const cipherName = cipher => (cipher === CIPHER.WEP ? 'WEP' : CIPHERS[cipher]);
+
+const securityName = ({ auth, secured }) => {
+  if (auth === AUTH.OPEN) return secured ? 'WEP' : 'none';
+  return AUTH_NAMES[auth];
+};
 
 // The security actually in use on a connection.
-const securityFromAlgorithms = ({ auth, cipher, secured }) => {
-  const name = cipherName(cipher);
-  return {
-    security:
-      auth === AUTH.OPEN
-        ? secured
-          ? 'WEP'
-          : 'NONE'
-        : AUTH_NAMES[auth] || 'unknown',
-    security_flags: name ? [name] : []
-  };
-};
+const securityFromAlgorithms = connection => ({
+  security: [securityName(connection)].filter(Boolean),
+  ciphers: [cipherName(connection.cipher)].filter(Boolean)
+});
 
 module.exports = {
   AUTH,

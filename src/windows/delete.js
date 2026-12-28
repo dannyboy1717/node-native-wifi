@@ -1,3 +1,4 @@
+const { notSaved } = require('../utils/errors');
 const { getNative } = require('../utils/native');
 const { requireInterfaces } = require('./interfaces');
 const { isProfileFor } = require('./profile');
@@ -16,9 +17,7 @@ const deleteConnection = async (config, accessPoint) => {
       }
     }
   }
-  if (!found) {
-    throw new Error(`"${accessPoint.ssid}" is not a saved network`);
-  }
+  if (!found) throw notSaved(accessPoint.ssid);
 };
 
 module.exports = deleteConnection;

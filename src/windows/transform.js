@@ -1,6 +1,7 @@
-// Turns results from the Windows addon (native/src/windows) into the network
-// shape documented in the README.
+// Turns results from the Windows addon (native/src/windows) into the shape
+// every system shares.
 
+const { createNetwork, createConnection } = require('../utils/network');
 const { dBFromPercentage } = require('../utils/percentage-db');
 const { securityFromElements, securityFromAlgorithms } = require('./security');
 const { ssidFromHex } = require('./ssid');
@@ -12,46 +13,41 @@ const channelFromFrequency = mhz => {
   if (mhz === 5935) return 2;
   if (mhz >= 5955 && mhz <= 7115) return (mhz - 5950) / 5;
   if (mhz >= 5000 && mhz < 5925) return (mhz - 5000) / 5;
-  return 0;
+  return null;
 };
 
-const modeName = adhoc => (adhoc ? 'Ad hoc' : 'Infrastructure');
+const modeName = adhoc => (adhoc ? 'ad-hoc' : 'infrastructure');
 
-const transformNetwork = bss => ({
-  mac: bss.bssid, // for retrocompatibility
-  bssid: bss.bssid,
-  ssid: ssidFromHex(bss.ssid),
-  channel: channelFromFrequency(bss.frequency),
-  frequency: bss.frequency,
-  signal_level: bss.rssi,
-  quality: bss.quality,
-  ...securityFromElements(bss.informationElements, bss.privacy),
-  mode: modeName(bss.adhoc)
-});
+const toNetwork = bss =>
+  createNetwork({
+    ssid: ssidFromHex(bss.ssid),
+    bssid: bss.bssid,
+    channel: channelFromFrequency(bss.frequency),
+    frequency: bss.frequency,
+    signal: bss.rssi,
+    quality: bss.quality,
+    mode: modeName(bss.adhoc),
+    ...securityFromElements(bss.informationElements, bss.privacy)
+  });
 
 // The connection itself does not say its frequency, so it comes from the
 // matching access point in the last scan, when there is one.
-const transformConnection = (iface, connection, bssList) => {
+const toConnection = (iface, connection, bssList) => {
   const bss = bssList.find(({ bssid }) => bssid === connection.bssid);
-  return {
-    iface: iface.name,
-    mac: connection.bssid, // for retrocompatibility
-    bssid: connection.bssid,
-    ssid: ssidFromHex(connection.ssid),
-    channel: bss
-      ? channelFromFrequency(bss.frequency)
-      : connection.channel || 0,
-    frequency: bss ? bss.frequency : undefined,
-    signal_level: connection.rssi ?? dBFromPercentage(connection.quality),
-    quality: connection.quality,
-    ...securityFromAlgorithms(connection),
-    mode: modeName(connection.adhoc),
-    tx_rate: connection.transmitRate / 1000 // Mbit/s
-  };
+  return createConnection(
+    iface.name,
+    {
+      ssid: ssidFromHex(connection.ssid),
+      bssid: connection.bssid,
+      channel: bss ? channelFromFrequency(bss.frequency) : connection.channel,
+      frequency: bss && bss.frequency,
+      signal: connection.rssi ?? dBFromPercentage(connection.quality),
+      quality: connection.quality,
+      mode: modeName(connection.adhoc),
+      ...securityFromAlgorithms(connection)
+    },
+    connection.transmitRate / 1000 // Mbit/s
+  );
 };
 
-module.exports = {
-  channelFromFrequency,
-  transformNetwork,
-  transformConnection
-};
+module.exports = { channelFromFrequency, toNetwork, toConnection };

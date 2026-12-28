@@ -1,21 +1,10 @@
-const { getNative, locationAuthorization } = require('./native');
-const {
-  transformNetwork,
-  isRedacted,
-  locationPermissionError
-} = require('./native-transform');
+const { getNative } = require('./native');
+const { toNetwork, requireNames } = require('./native-transform');
 
-const scan = config =>
-  Promise.resolve()
-    .then(() => getNative().scan(config.iface || null))
-    .then(networks => {
-      const result = networks.map(transformNetwork);
-      if (isRedacted(networks)) {
-        return locationAuthorization().then(authorization => {
-          throw locationPermissionError(result, authorization);
-        });
-      }
-      return result;
-    });
+const scan = async config => {
+  const networks = await getNative().scan(config.iface);
+  await requireNames(networks, toNetwork);
+  return networks.map(toNetwork);
+};
 
 module.exports = scan;

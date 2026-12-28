@@ -1,6 +1,7 @@
 // Builds and reads Windows WLAN profiles.
 // cf https://learn.microsoft.com/windows/win32/nativewifi/wlan-profileschema-schema
 
+const { wifiError } = require('../utils/errors');
 const { AUTH, CIPHER } = require('./security');
 const { ssidFromHex } = require('./ssid');
 
@@ -18,8 +19,6 @@ const unescapeXml = text =>
   text.replace(/&(amp|lt|gt|quot|apos);/g, entity =>
     Object.keys(ESCAPES).find(char => ESCAPES[char] === entity)
   );
-
-const failure = (code, message) => Object.assign(new Error(message), { code });
 
 const pskCipher = cipher => (cipher === CIPHER.TKIP ? 'TKIP' : 'AES');
 
@@ -56,7 +55,7 @@ const isHexKey = (key, length) =>
 
 const keyType = (encryption, password) => {
   if (!password) {
-    throw failure('WIFI_AUTH_FAILED', 'This network needs a password');
+    throw wifiError('WIFI_AUTH_FAILED', 'This network needs a password');
   }
   const bytes = Buffer.byteLength(password);
   if (encryption === 'WEP') {
@@ -68,14 +67,17 @@ const keyType = (encryption, password) => {
     ) {
       return 'networkKey';
     }
-    throw failure(
+    throw wifiError(
       'WIFI_AUTH_FAILED',
       'A WEP key must be 5 or 13 characters, or 10 or 26 hexadecimal digits'
     );
   }
   if (isHexKey(password, 64)) return 'networkKey';
   if (bytes >= 8 && bytes <= 63) return 'passPhrase';
-  throw failure('WIFI_AUTH_FAILED', 'The password must be 8 to 63 characters');
+  throw wifiError(
+    'WIFI_AUTH_FAILED',
+    'The password must be 8 to 63 characters'
+  );
 };
 
 // Windows lists profiles by name, so use the network's when XML can hold it.
@@ -93,7 +95,7 @@ const buildProfile = (
 ) => {
   const method = METHODS[methodIndex(network)];
   if (!method) {
-    throw failure(
+    throw wifiError(
       'WIFI_NOT_SUPPORTED',
       "This network's security is not supported. Enterprise networks need a " +
         'profile saved in Windows first.'

@@ -1,10 +1,9 @@
+const { notSaved } = require('../utils/errors');
 const { listSaved, filterBySsid, deleteSaved } = require('./saved');
 
-const deleteConnection = async (config, accessPoint) => {
-  const matching = await filterBySsid(await listSaved(), accessPoint.ssid);
-  if (matching.length === 0) {
-    throw new Error(`"${accessPoint.ssid}" is not a saved network`);
-  }
+const deleteConnection = async (config, { ssid }) => {
+  const matching = await filterBySsid(await listSaved(), ssid);
+  if (matching.length === 0) throw notSaved(ssid);
   await deleteSaved(matching);
 };
 

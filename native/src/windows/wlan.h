@@ -30,6 +30,7 @@ struct Interface {
     std::string name;
     std::string description;
     bool connected = false;
+    bool radioOn = true;
 };
 
 // One access point.

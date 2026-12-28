@@ -1,13 +1,6 @@
-const promiser = require('./utils/promiser');
-
-const FUNCTIONS = [
-  'scan',
-  'connect',
-  'disconnect',
-  'deleteConnection',
-  'getCurrentConnections',
-  'requestLocationPermission'
-];
+const { toAccessPoint, toSavedNetwork } = require('./utils/access-point');
+const { toWifiError, wifiError } = require('./utils/errors');
+const withCallback = require('./utils/with-callback');
 
 // Required on demand, so a platform's modules only load on that platform.
 const PLATFORMS = {
@@ -16,36 +9,51 @@ const PLATFORMS = {
   win32: () => require('./windows')
 };
 
-const notAvailable = () => {
-  throw new Error('ERROR : not available for this OS');
-};
-
-const useInitBefore = () => {
-  throw new Error('ERROR : use init before');
-};
-
-// Each function accepts an optional trailing callback and returns a promise
-// when none is given.
-function init(options = {}) {
-  const loadPlatform = PLATFORMS[process.platform];
-  if (!loadPlatform) {
-    throw new Error('ERROR : UNRECOGNIZED OS');
+const loadPlatform = () => {
+  const load = PLATFORMS[process.platform];
+  if (!load) {
+    throw wifiError(
+      'WIFI_NOT_SUPPORTED',
+      `Wi-Fi is not supported on ${process.platform}`
+    );
   }
-  const platform = loadPlatform();
+  return load();
+};
 
-  const config = {
-    debug: Boolean(options.debug),
-    iface: options.iface || null
-  };
+let config = { debug: false, iface: null };
 
-  FUNCTIONS.forEach(name => {
-    exports[name] = platform[name]
-      ? promiser(platform[name])(config)
-      : notAvailable;
+// Optional: only needed to use one particular Wi-Fi interface.
+const init = options => {
+  const { debug, iface } = options || {};
+  config = { debug: Boolean(debug), iface: iface || null };
+};
+
+// Each function takes an optional callback and returns a promise without one.
+// Whatever goes wrong, it rejects: it never throws.
+const define = (name, checkArgument) =>
+  withCallback(async argument => {
+    try {
+      const args = checkArgument ? [checkArgument(argument)] : [];
+      return await loadPlatform()[name](config, ...args);
+    } catch (error) {
+      throw toWifiError(error);
+    }
   });
-}
 
-exports.init = init;
-FUNCTIONS.forEach(name => {
-  exports[name] = useInitBefore;
-});
+const scan = define('scan');
+const getCurrentConnections = define('getCurrentConnections');
+const connect = define('connect', toAccessPoint);
+const disconnect = define('disconnect');
+const deleteConnection = define('deleteConnection', toSavedNetwork);
+const requestLocationPermission = define('requestLocationPermission');
+
+// Written out like this so that `import { scan } from` works too.
+module.exports = {
+  init,
+  scan,
+  getCurrentConnections,
+  connect,
+  disconnect,
+  deleteConnection,
+  requestLocationPermission
+};

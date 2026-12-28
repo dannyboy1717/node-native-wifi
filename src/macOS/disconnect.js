@@ -1,8 +1,7 @@
 const { getNative } = require('./native');
 
-const disconnect = config =>
-  Promise.resolve().then(() => {
-    getNative().disconnect(config.iface || null);
-  });
+const disconnect = async config => {
+  getNative().disconnect(config.iface);
+};
 
 module.exports = disconnect;

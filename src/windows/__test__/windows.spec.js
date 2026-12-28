@@ -8,13 +8,15 @@ const WIFI = {
   id: '{11111111-1111-1111-1111-111111111111}',
   name: 'Wi-Fi',
   description: 'Intel AX210',
-  connected: true
+  connected: true,
+  radioOn: true
 };
 const USB = {
   id: '{22222222-2222-2222-2222-222222222222}',
   name: 'Wi-Fi 2',
   description: 'USB adapter',
-  connected: false
+  connected: false,
+  radioOn: true
 };
 
 const HOME = ssidToHex('Home');
@@ -74,7 +76,8 @@ describe('windows scan', () => {
         quality: 90,
         security: 'WPA2',
         security_flags: ['CCMP'],
-        mode: 'Infrastructure'
+        channel_width: null,
+        mode: 'infrastructure'
       }
     ]);
     expect(mockNative.scan).toHaveBeenCalledWith([WIFI.id]);
@@ -103,6 +106,26 @@ describe('windows scan', () => {
   it('says so when there is no adapter', async () => {
     mockNative.interfaces.mockResolvedValue([]);
     await expect(wifi.scan(config)).rejects.toThrow('No Wi-Fi adapter');
+  });
+
+  it('says so when Wi-Fi is off, and skips an adapter that is', async () => {
+    const off = { ...WIFI, radioOn: false };
+    mockNative.interfaces.mockResolvedValue([off]);
+    await expect(wifi.scan(config)).rejects.toMatchObject({ code: 'WIFI_OFF' });
+
+    mockNative.interfaces.mockResolvedValue([off, USB]);
+    await wifi.scan(config);
+    expect(mockNative.scan.mock.calls).toEqual([[[USB.id]]]);
+  });
+
+  it('uses the adapters that work', async () => {
+    const error = failure('WIFI_NOT_AVAILABLE', 'WlanGetNetworkBssList');
+    mockNative.interfaces.mockResolvedValue([WIFI, USB]);
+    mockNative.bssList.mockRejectedValueOnce(error);
+    await expect(wifi.scan(config)).resolves.toHaveLength(1);
+
+    mockNative.bssList.mockRejectedValue(error);
+    await expect(wifi.scan(config)).rejects.toBe(error);
   });
 
   it('explains a refusal about location', async () => {
@@ -153,7 +176,8 @@ describe('windows getCurrentConnections', () => {
         quality: 88,
         security: 'WPA2',
         security_flags: ['CCMP'],
-        mode: 'Infrastructure',
+        channel_width: null,
+        mode: 'infrastructure',
         tx_rate: 866.7
       }
     ]);
@@ -168,7 +192,7 @@ describe('windows getCurrentConnections', () => {
     mockNative.bssList.mockResolvedValue([]);
     const [result] = await wifi.getCurrentConnections(config);
     expect(result).toMatchObject({ channel: 36, signal_level: -56 });
-    expect(result.frequency).toBeUndefined();
+    expect(result.frequency).toBeNull();
   });
 
   it('is empty when disconnected or without an adapter', async () => {
@@ -214,6 +238,28 @@ describe('windows connect', () => {
     await expect(wifi.connect(config, accessPoint)).resolves.toBeUndefined();
   });
 
+  it('does not overwrite the profile of another network', async () => {
+    mockNative.profiles.mockResolvedValue([
+      {
+        name: 'Home',
+        xml: '<SSIDConfig><SSID><name>Office</name></SSID></SSIDConfig>'
+      }
+    ]);
+    await wifi.connect(config, accessPoint);
+    expect(mockNative.saveProfile.mock.calls[0][1]).toContain(
+      '<name>Home (2)</name>'
+    );
+  });
+
+  it('finds the network on any adapter that works', async () => {
+    mockNative.interfaces.mockResolvedValue([WIFI, USB]);
+    mockNative.networks.mockRejectedValueOnce(
+      failure('WIFI_NOT_AVAILABLE', 'WlanGetAvailableNetworkList')
+    );
+    await wifi.connect(config, accessPoint);
+    expect(mockNative.connect.mock.calls[0][0]).toBe(USB.id);
+  });
+
   it('uses a saved network without a password', async () => {
     mockNative.networks.mockResolvedValue([{ ...NETWORK, profile: 'Mine' }]);
     await wifi.connect(config, { ssid: 'Home' });
@@ -251,9 +297,10 @@ describe('windows connect', () => {
     expect(mockNative.connect).toHaveBeenCalledTimes(1);
 
     mockNative.networks.mockResolvedValue([]);
-    await expect(wifi.connect(config, accessPoint)).rejects.toThrow(
-      '"Home" was not found'
-    );
+    await expect(wifi.connect(config, accessPoint)).rejects.toMatchObject({
+      code: 'WIFI_NOT_FOUND',
+      message: 'The network "Home" was not found'
+    });
   });
 
   it('does not blame location when a profile is refused', async () => {
@@ -287,7 +334,7 @@ describe('windows deleteConnection', () => {
   it('rejects for a network that is not saved', async () => {
     await expect(
       wifi.deleteConnection(config, { ssid: 'Home' })
-    ).rejects.toThrow('"Home" is not a saved network');
+    ).rejects.toMatchObject({ code: 'WIFI_NOT_SAVED' });
   });
 });
 
@@ -308,6 +355,15 @@ describe('windows requestLocationPermission', () => {
     mockNative.wifiAccess.mockResolvedValue('deniedByUser');
     await expect(wifi.requestLocationPermission(config)).resolves.toEqual({
       status: 'denied'
+    });
+  });
+
+  it('asks Windows directly when no adapter can list networks', async () => {
+    mockNative.networks.mockRejectedValue(
+      failure('WIFI_NOT_AVAILABLE', 'WlanGetAvailableNetworkList')
+    );
+    await expect(wifi.requestLocationPermission(config)).resolves.toEqual({
+      status: 'authorized'
     });
   });
 

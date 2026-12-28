@@ -8,29 +8,29 @@ const FIELDS = ['uuid', 'type'];
 const WIFI_TYPE = '802-11-wireless';
 
 const listSaved = async () => {
-  const stdout = await run({
-    cmd: 'nmcli',
-    args: ['--terse', '--fields', FIELDS.join(','), 'connection', 'show']
-  });
+  const stdout = await run([
+    '--terse',
+    '--fields',
+    FIELDS.join(','),
+    'connection',
+    'show'
+  ]);
   return parseTerse(stdout, FIELDS)
     .filter(({ type }) => type === WIFI_TYPE)
     .map(({ uuid }) => uuid);
 };
 
 const readSsid = async uuid => {
-  const stdout = await run({
-    cmd: 'nmcli',
-    args: [
-      '--escape',
-      'no',
-      '--get-values',
-      `${WIFI_TYPE}.ssid`,
-      'connection',
-      'show',
-      'uuid',
-      uuid
-    ]
-  });
+  const stdout = await run([
+    '--escape',
+    'no',
+    '--get-values',
+    `${WIFI_TYPE}.ssid`,
+    'connection',
+    'show',
+    'uuid',
+    uuid
+  ]);
   return stdout.replace(/\n$/, '');
 };
 
@@ -43,9 +43,6 @@ const filterBySsid = async (uuids, ssid) => {
 };
 
 const deleteSaved = uuids =>
-  run({
-    cmd: 'nmcli',
-    args: ['connection', 'delete', ...uuids.flatMap(uuid => ['uuid', uuid])]
-  });
+  run(['connection', 'delete', ...uuids.flatMap(uuid => ['uuid', uuid])]);
 
 module.exports = { listSaved, filterBySsid, deleteSaved };

@@ -1,13 +1,16 @@
-const execute = require('../utils/executer');
+const { wifiOff } = require('../utils/errors');
 const {
-  interfaceName,
   connectCommand,
-  parseConnect
+  interfaceName,
+  parseConnect,
+  run
 } = require('./networksetup');
+const { isPoweredOn } = require('./native');
 
-const connect = (config, accessPoint) =>
-  Promise.resolve()
-    .then(() => execute(connectCommand(interfaceName(config), accessPoint)))
-    .then(parseConnect);
+const connect = async (config, accessPoint) => {
+  const iface = interfaceName(config);
+  if (!isPoweredOn(iface)) throw wifiOff();
+  parseConnect(await run(connectCommand(iface, accessPoint)));
+};
 
 module.exports = connect;

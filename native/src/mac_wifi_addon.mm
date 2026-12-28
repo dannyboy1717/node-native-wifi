@@ -5,6 +5,7 @@
 //   currentConnections(iface?: string): Promise<NativeConnection[]>
 //   disconnect(iface?: string): void
 //   defaultInterfaceName(): string | null
+//   isPoweredOn(iface?: string): boolean | null (null without that interface)
 //   locationAuthorization(): Promise<{ status: string, servicesEnabled: boolean }>
 //   requestLocationPermission(timeoutSeconds?: number):
 //     Promise<{ status: string, servicesEnabled: boolean }>
@@ -12,6 +13,9 @@
 // Since macOS 14, CoreWLAN returns nil for SSID and BSSID unless the
 // responsible process has Location Services permission. Those fields are
 // returned as null here and the JS layer decides how to report it.
+//
+// Errors carry one of the codes in src/utils/errors.js when there is a specific
+// one for them.
 
 #import <CoreLocation/CoreLocation.h>
 #import <CoreWLAN/CoreWLAN.h>
@@ -46,7 +50,7 @@ struct SecurityName {
     const char *name;
 };
 
-// Names consumed by toSecurityString() in src/macOS/native-transform.js.
+// Names consumed by readSecurity() in src/macOS/native-transform.js.
 const SecurityName kSecurityNames[] = {
     {kCWSecurityNone, "none"},
     {kCWSecurityWEP, "WEP"},
@@ -76,9 +80,10 @@ struct Network {
     std::optional<int> channelWidth;
     std::vector<std::string> security;
 
+    std::string mode;
+
     // Current connections only.
     std::string iface;
-    std::string mode;
     double transmitRate = 0;
 };
 
@@ -122,21 +127,19 @@ void fillChannel(Network &net, CWChannel *channel) {
     net.channelWidth = widthMHz(channel.channelWidth);
 }
 
-CWInterface *findInterface(const std::string &name, NSError **error) {
+// Null without a name means that this Mac has no Wi-Fi.
+CWInterface *findInterface(const std::string &name) {
     CWWiFiClient *client = [CWWiFiClient sharedWiFiClient];
-    CWInterface *iface = name.empty()
-        ? [client interface]
-        : [client interfaceWithName:[NSString stringWithUTF8String:name.c_str()]];
+    return name.empty() ? [client interface]
+                        : [client interfaceWithName:[NSString stringWithUTF8String:name.c_str()]];
+}
 
-    if (iface == nil && error != nullptr) {
-        NSString *message = name.empty()
-            ? @"No Wi-Fi interface available"
-            : [NSString stringWithFormat:@"Wi-Fi interface \"%s\" not found", name.c_str()];
-        *error = [NSError errorWithDomain:@"node-wifi"
-                                     code:1
-                                 userInfo:@{NSLocalizedDescriptionKey: message}];
-    }
-    return iface;
+const char kNotAvailable[] = "WIFI_NOT_AVAILABLE";
+const char kOff[] = "WIFI_OFF";
+
+std::string noInterfaceMessage(const std::string &name) {
+    return name.empty() ? "No Wi-Fi adapter was found"
+                        : "No Wi-Fi interface is called \"" + name + "\"";
 }
 
 std::string errorMessage(NSError *error) {
@@ -168,9 +171,9 @@ Napi::Object toJS(Napi::Env env, const Network &net, bool isConnection) {
     }
     obj.Set("security", security);
 
+    obj.Set("mode", Napi::String::New(env, net.mode));
     if (isConnection) {
         obj.Set("iface", Napi::String::New(env, net.iface));
-        obj.Set("mode", Napi::String::New(env, net.mode));
         obj.Set("transmitRate", Napi::Number::New(env, net.transmitRate));
     }
     return obj;
@@ -203,9 +206,18 @@ protected:
         deferred_.Resolve(result);
     }
 
-    void OnError(const Napi::Error &e) override { deferred_.Reject(e.Value()); }
+    void OnError(const Napi::Error &e) override {
+        if (!code_.empty()) e.Value().Set("code", Napi::String::New(Env(), code_));
+        deferred_.Reject(e.Value());
+    }
+
+    void Fail(const std::string &code, const std::string &message) {
+        code_ = code;
+        SetError(message);
+    }
 
     Napi::Promise::Deferred deferred_;
+    std::string code_;
     std::string iface_;
     bool isConnection_;
     std::vector<Network> results_;
@@ -217,13 +229,17 @@ public:
 
     void Execute() override {
         @autoreleasepool {
-            NSError *error = nil;
-            CWInterface *iface = findInterface(iface_, &error);
+            CWInterface *iface = findInterface(iface_);
             if (iface == nil) {
-                SetError(errorMessage(error));
+                Fail(kNotAvailable, noInterfaceMessage(iface_));
+                return;
+            }
+            if (!iface.powerOn) {
+                Fail(kOff, "Wi-Fi is switched off");
                 return;
             }
 
+            NSError *error = nil;
             NSSet<CWNetwork *> *networks = [iface scanForNetworksWithSSID:nil error:&error];
             if (error != nil) {
                 SetError(errorMessage(error));
@@ -236,6 +252,7 @@ public:
                 net.bssid = toStd(network.bssid);
                 net.rssi = (double)network.rssiValue;
                 net.noise = (double)network.noiseMeasurement;
+                net.mode = modeName(network.ibss ? kCWInterfaceModeIBSS : kCWInterfaceModeStation);
                 fillChannel(net, network.wlanChannel);
                 for (const auto &entry : kSecurityNames) {
                     if ([network supportsSecurity:entry.security]) {
@@ -259,10 +276,9 @@ public:
             if (iface_.empty()) {
                 interfaces = [[CWWiFiClient sharedWiFiClient] interfaces] ?: @[];
             } else {
-                NSError *error = nil;
-                CWInterface *iface = findInterface(iface_, &error);
+                CWInterface *iface = findInterface(iface_);
                 if (iface == nil) {
-                    SetError(errorMessage(error));
+                    Fail(kNotAvailable, noInterfaceMessage(iface_));
                     return;
                 }
                 interfaces = @[iface];
@@ -317,10 +333,12 @@ Napi::Value CurrentConnections(const Napi::CallbackInfo &info) {
 Napi::Value Disconnect(const Napi::CallbackInfo &info) {
     Napi::Env env = info.Env();
     @autoreleasepool {
-        NSError *error = nil;
-        CWInterface *iface = findInterface(ifaceArg(info), &error);
+        const std::string name = ifaceArg(info);
+        CWInterface *iface = findInterface(name);
         if (iface == nil) {
-            NAPI_THROW(Napi::Error::New(env, errorMessage(error)), env.Undefined());
+            Napi::Error error = Napi::Error::New(env, noInterfaceMessage(name));
+            error.Set("code", Napi::String::New(env, kNotAvailable));
+            throw error;
         }
         [iface disassociate];
     }
@@ -333,6 +351,14 @@ Napi::Value DefaultInterfaceName(const Napi::CallbackInfo &info) {
     @autoreleasepool {
         CWInterface *iface = [[CWWiFiClient sharedWiFiClient] interface];
         return optionalString(env, iface ? toStd(iface.interfaceName) : std::nullopt);
+    }
+}
+
+Napi::Value IsPoweredOn(const Napi::CallbackInfo &info) {
+    Napi::Env env = info.Env();
+    @autoreleasepool {
+        CWInterface *iface = findInterface(ifaceArg(info));
+        return iface ? (Napi::Value)Napi::Boolean::New(env, iface.powerOn) : env.Null();
     }
 }
 
@@ -453,6 +479,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
     exports.Set("currentConnections", Napi::Function::New(env, CurrentConnections));
     exports.Set("disconnect", Napi::Function::New(env, Disconnect));
     exports.Set("defaultInterfaceName", Napi::Function::New(env, DefaultInterfaceName));
+    exports.Set("isPoweredOn", Napi::Function::New(env, IsPoweredOn));
     exports.Set("locationAuthorization", Napi::Function::New(env, LocationAuthorization));
     exports.Set("requestLocationPermission",
                 Napi::Function::New(env, RequestLocationPermission));

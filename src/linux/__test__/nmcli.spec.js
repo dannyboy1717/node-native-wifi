@@ -1,9 +1,4 @@
-const {
-  splitTerseLine,
-  parseTerse,
-  isBssid,
-  errorFromOutput
-} = require('../nmcli');
+const { splitTerseLine, parseTerse, errorFromOutput } = require('../nmcli');
 
 describe('splitTerseLine', () => {
   it('splits on unescaped colons', () => {
@@ -29,23 +24,24 @@ describe('parseTerse', () => {
   });
 });
 
-describe('isBssid', () => {
-  it('accepts MAC addresses in either case', () => {
-    expect(isBssid('31:23:03:1A:9F:1C')).toBe(true);
-    expect(isBssid('31:23:03:1a:9f:1c')).toBe(true);
-  });
-
-  it('rejects anything else', () => {
-    expect(isBssid('')).toBe(false);
-    expect(isBssid('31:23:03:1A:9F')).toBe(false);
-    expect(isBssid('undefined')).toBe(false);
-  });
-});
-
 describe('errorFromOutput', () => {
-  it('turns nmcli errors into an Error', () => {
-    const error = errorFromOutput("Error: No network with SSID 'foo' found.\n");
-    expect(error.message).toBe("No network with SSID 'foo' found.");
+  it.each([
+    ["No network with SSID 'foo' found.", 'WIFI_NOT_FOUND'],
+    [
+      'Connection activation failed: The Wi-Fi network could not be found',
+      'WIFI_NOT_FOUND'
+    ],
+    [
+      'Connection activation failed: Secrets were required, but not provided.',
+      'WIFI_AUTH_FAILED'
+    ],
+    ['Not authorized to control networking.', 'WIFI_ACCESS_DENIED'],
+    ['Connection activation failed: IP configuration failed', 'WIFI_FAILED']
+  ])('explains "%s"', (message, code) => {
+    expect(errorFromOutput(`Error: ${message}\n`)).toMatchObject({
+      message,
+      code
+    });
   });
 
   it('ignores other output', () => {

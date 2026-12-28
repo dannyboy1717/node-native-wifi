@@ -45,7 +45,6 @@ const char* CodeForError(DWORD error) {
     switch (error) {
         case ERROR_ACCESS_DENIED: return "WIFI_ACCESS_DENIED";
         case ERROR_SERVICE_NOT_ACTIVE: return "WIFI_NOT_AVAILABLE";
-        case ERROR_NOT_FOUND: return "WIFI_NOT_FOUND";
         default: return "WIFI_FAILED";
     }
 }
@@ -67,7 +66,8 @@ void Check(const char* operation, DWORD error) {
                                     ? ToUtf8(text)
                                     : "Windows gave reason code " + std::to_string(reason) + ".";
     const bool isSecurity = reason >= WLAN_REASON_CODE_MSMSEC_BASE && reason <= WLAN_REASON_CODE_MSMSEC_END;
-    throw WlanError(isSecurity ? "WIFI_AUTH_FAILED" : "WIFI_FAILED", operation, message);
+    const bool isMissing = reason == WLAN_REASON_CODE_NETWORK_NOT_AVAILABLE;
+    throw WlanError(isSecurity ? "WIFI_AUTH_FAILED" : isMissing ? "WIFI_NOT_FOUND" : "WIFI_FAILED", operation, message);
 }
 
 // wlanapi.dll is delay-loaded, because Windows Server does not have it unless
@@ -219,7 +219,7 @@ DOT11_SSID ParseSsid(const std::string& hex) {
 }
 
 template <typename T>
-std::optional<T> QueryNumber(HANDLE handle, const GUID& guid, WLAN_INTF_OPCODE opcode) {
+std::optional<T> QueryValue(HANDLE handle, const GUID& guid, WLAN_INTF_OPCODE opcode) {
     DWORD size = 0;
     WlanMemory<T> value;
     const DWORD error =
@@ -228,11 +228,22 @@ std::optional<T> QueryNumber(HANDLE handle, const GUID& guid, WLAN_INTF_OPCODE o
     return *value.Get();
 }
 
+// An adapter can have several radios. It is off when all of them are, whether by a switch or in Windows.
+bool IsRadioOn(HANDLE handle, const GUID& guid) {
+    const auto state = QueryValue<WLAN_RADIO_STATE>(handle, guid, wlan_intf_opcode_radio_state);
+    if (!state || state->dwNumberOfPhys == 0) return true;  // not known, so leave it to the next call
+    const DWORD count = std::min<DWORD>(state->dwNumberOfPhys, WLAN_MAX_PHY_INDEX);
+    return std::any_of(state->PhyRadioState, state->PhyRadioState + count, [](const WLAN_PHY_RADIO_STATE& radio) {
+        return radio.dot11SoftwareRadioState != dot11_radio_state_off &&
+               radio.dot11HardwareRadioState != dot11_radio_state_off;
+    });
+}
+
 // Windows says "not supported" when automatic configuration is turned off for
 // the adapter, because it then leaves finding networks to other software.
 void CheckList(HANDLE handle, const GUID& guid, const char* operation, DWORD error) {
     if (error == ERROR_NOT_SUPPORTED) {
-        const auto enabled = QueryNumber<BOOL>(handle, guid, wlan_intf_opcode_autoconf_enabled);
+        const auto enabled = QueryValue<BOOL>(handle, guid, wlan_intf_opcode_autoconf_enabled);
         if (enabled && !*enabled) {
             const std::string alias = InterfaceAlias(guid);
             throw WlanError("WIFI_NOT_AVAILABLE", operation,
@@ -255,7 +266,8 @@ std::vector<Interface> ListInterfaces() {
     for (DWORD i = 0; i < list->dwNumberOfItems; ++i) {
         const WLAN_INTERFACE_INFO& info = list->InterfaceInfo[i];
         interfaces.push_back({ GuidText(info.InterfaceGuid), InterfaceAlias(info.InterfaceGuid),
-                               ToUtf8(info.strInterfaceDescription), info.isState == wlan_interface_state_connected });
+                               ToUtf8(info.strInterfaceDescription), info.isState == wlan_interface_state_connected,
+                               IsRadioOn(session.Handle(), info.InterfaceGuid) });
     }
     return interfaces;
 }
@@ -312,8 +324,10 @@ std::vector<Network> ListNetworks(const std::string& interfaceId) {
     const GUID guid = ParseGuid(interfaceId);
     Session session;
     WlanMemory<WLAN_AVAILABLE_NETWORK_LIST> list;
+    // Includes hidden networks that are saved, whether or not they are in range.
     CheckList(session.Handle(), guid, "WlanGetAvailableNetworkList",
-              WlanGetAvailableNetworkList(session.Handle(), &guid, 0, nullptr, list.Out()));
+              WlanGetAvailableNetworkList(session.Handle(), &guid, WLAN_AVAILABLE_NETWORK_INCLUDE_ALL_MANUAL_HIDDEN_PROFILES,
+                                          nullptr, list.Out()));
 
     std::vector<Network> result;
     for (DWORD i = 0; i < list->dwNumberOfItems; ++i) {
@@ -349,8 +363,8 @@ std::optional<Connection> CurrentConnection(const std::string& interfaceId) {
     connection.ssid = SsidHex(association.dot11Ssid);
     connection.bssid = FormatBssid(association.dot11Bssid);
     connection.quality = association.wlanSignalQuality;
-    connection.rssi = QueryNumber<LONG>(session.Handle(), guid, wlan_intf_opcode_rssi);
-    connection.channel = QueryNumber<ULONG>(session.Handle(), guid, wlan_intf_opcode_channel_number);
+    connection.rssi = QueryValue<LONG>(session.Handle(), guid, wlan_intf_opcode_rssi);
+    connection.channel = QueryValue<ULONG>(session.Handle(), guid, wlan_intf_opcode_channel_number);
     connection.transmitRate = association.ulTxRate;
     connection.auth = static_cast<int>(security.dot11AuthAlgorithm);
     connection.cipher = static_cast<int>(security.dot11CipherAlgorithm);
@@ -388,6 +402,8 @@ void Connect(const std::string& interfaceId, const ConnectOptions& options) {
     });
 
     if (!finished) {
+        // Windows would go on trying, and could still connect after this has failed.
+        WlanDisconnect(session.Handle(), &guid, nullptr);
         throw WlanError("WIFI_TIMEOUT", "WlanConnect", "Timed out waiting for the Wi-Fi connection to complete.");
     }
     if (outcome.code != wlan_notification_acm_connection_complete || outcome.reason != WLAN_REASON_CODE_SUCCESS) {

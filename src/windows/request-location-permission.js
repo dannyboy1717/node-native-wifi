@@ -1,5 +1,5 @@
 const { getNative } = require('../utils/native');
-const { selectInterfaces } = require('./interfaces');
+const { readEach, selectInterfaces } = require('./interfaces');
 const { isLocationRefusal, toStatus } = require('./location');
 
 const ANSWER_TIMEOUT_MS = 60000;
@@ -11,16 +11,18 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // adapter to try it with. Older Windows versions always allow it.
 const readStatus = async config => {
   const native = getNative();
-  const [iface] = await selectInterfaces(config);
-  if (!iface) return toStatus(await native.wifiAccess());
+  let refused = false;
   try {
-    await native.networks(iface.id);
-    return 'authorized';
+    const lists = await readEach(await selectInterfaces(config), ({ id }) =>
+      native.networks(id)
+    );
+    if (lists.length > 0) return 'authorized';
   } catch (error) {
-    if (!isLocationRefusal(error)) throw error;
+    // Other failures, such as Wi-Fi being off, say nothing about location.
+    refused = isLocationRefusal(error);
   }
   const status = toStatus(await native.wifiAccess());
-  return status === 'authorized' ? 'unknown' : status;
+  return refused && status === 'authorized' ? 'unknown' : status;
 };
 
 // Shows the Windows location dialog if the app has not asked before, and

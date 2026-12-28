@@ -1,10 +1,11 @@
+jest.mock('../native', () => ({ locationAuthorization: jest.fn() }));
+
+const { describeSecurity } = require('../../utils/network');
 const {
-  LOCATION_PERMISSION_CODE,
-  toSecurityString,
+  readSecurity,
   frequencyFromChannel,
-  qualityFromRSSI,
-  transformNetwork,
-  transformConnection,
+  toNetwork,
+  toConnection,
   isRedacted,
   locationPermissionError
 } = require('../native-transform');
@@ -17,21 +18,22 @@ const nativeNetwork = overrides => ({
   channelNumber: 36,
   channelBand: '5GHz',
   channelWidth: 80,
+  mode: 'station',
   security: ['WPA2'],
   ...overrides
 });
 
-describe('toSecurityString', () => {
+describe('readSecurity', () => {
   it.each([
-    [[], 'NONE'],
-    [['none'], 'NONE'],
+    [[], 'unknown'],
+    [['none'], 'none'],
     [['WEP'], 'WEP'],
-    [['Dynamic-WEP'], 'Dynamic-WEP'],
+    [['Dynamic-WEP'], 'WEP'],
     [['WPA'], 'WPA'],
     [['WPA2'], 'WPA2'],
     [['WPA', 'WPA2'], 'WPA WPA2'],
     // Combinations CoreWLAN returns for real networks
-    [['none', 'OWE-Transition'], 'NONE'],
+    [['none', 'OWE-Transition'], 'none'],
     [['WPA/WPA2', 'WPA2', 'WPA3-Transition'], 'WPA2'],
     [['WPA', 'WPA/WPA2', 'WPA2', 'WPA3-Transition'], 'WPA WPA2'],
     [['WPA/WPA2', 'WPA2', 'WPA3', 'WPA3-Transition'], 'WPA2 WPA3'],
@@ -44,10 +46,10 @@ describe('toSecurityString', () => {
     [['WPA2', 'WPA3'], 'WPA2 WPA3'],
     [['OWE'], 'OWE'],
     [['WPA2-Enterprise'], 'WPA2-Enterprise'],
-    [['WPA/WPA2-Enterprise'], 'WPA2-Enterprise'],
-    [['WPA3-Enterprise', 'WPA2-Enterprise'], 'WPA3-Enterprise']
+    [['WPA/WPA2-Enterprise'], 'WPA-Enterprise WPA2-Enterprise'],
+    [['WPA3-Enterprise', 'WPA2-Enterprise'], 'WPA2-Enterprise WPA3-Enterprise']
   ])('%j -> %s', (input, expected) => {
-    expect(toSecurityString(input)).toBe(expected);
+    expect(describeSecurity(readSecurity(input))).toBe(expected);
   });
 });
 
@@ -76,59 +78,65 @@ describe('frequencyFromChannel', () => {
   });
 });
 
-describe('qualityFromRSSI', () => {
-  it('stays between 0 and 100', () => {
-    expect(qualityFromRSSI(-30)).toBe(100);
-    expect(qualityFromRSSI(-75)).toBe(50);
-    expect(qualityFromRSSI(-120)).toBe(0);
-  });
-});
-
-describe('transformNetwork', () => {
-  it('maps a CoreWLAN network to the documented shape', () => {
-    expect(transformNetwork(nativeNetwork())).toEqual({
-      mac: 'aa:bb:cc:dd:ee:ff',
-      bssid: 'aa:bb:cc:dd:ee:ff',
+describe('toNetwork', () => {
+  it('maps a CoreWLAN network to the shared shape', () => {
+    expect(toNetwork(nativeNetwork())).toEqual({
       ssid: 'Home',
+      bssid: 'aa:bb:cc:dd:ee:ff',
+      mac: 'aa:bb:cc:dd:ee:ff',
       channel: 36,
       frequency: 5180,
       channel_width: 80,
       signal_level: -60,
       quality: 80,
       security: 'WPA2',
-      security_flags: []
+      security_flags: [],
+      mode: 'infrastructure'
     });
   });
 
-  it('turns null fields into empty values', () => {
-    const net = transformNetwork(
-      nativeNetwork({
-        ssid: null,
-        bssid: null,
-        channelNumber: null,
-        channelWidth: null
-      })
-    );
-    expect(net.ssid).toBe('');
-    expect(net.bssid).toBe('');
-    expect(net.mac).toBe('');
-    expect(net.channel).toBe(0);
-    expect(net.frequency).toBeUndefined();
-    expect(net.channel_width).toBeUndefined();
+  it.each([
+    [-30, 100],
+    [-75, 50],
+    [-120, 0]
+  ])('gives %i dBm the quality %i', (rssi, quality) => {
+    expect(toNetwork(nativeNetwork({ rssi })).quality).toBe(quality);
+  });
+
+  it('copes with missing values', () => {
+    expect(
+      toNetwork(
+        nativeNetwork({
+          ssid: null,
+          bssid: null,
+          channelNumber: null,
+          channelWidth: null
+        })
+      )
+    ).toMatchObject({
+      ssid: '',
+      bssid: '',
+      channel: null,
+      frequency: null,
+      channel_width: null
+    });
   });
 });
 
-describe('transformConnection', () => {
-  it('adds interface, mode and transmit rate', () => {
-    const conn = transformConnection(
-      nativeNetwork({ iface: 'en0', mode: 'station', transmitRate: 1200 })
-    );
-    expect(conn).toMatchObject({
+describe('toConnection', () => {
+  it.each([
+    ['station', 'infrastructure'],
+    ['ibss', 'ad-hoc'],
+    ['hostap', 'access-point'],
+    ['none', 'unknown']
+  ])('adds the interface and rate, in mode %s', (mode, expected) => {
+    expect(
+      toConnection(nativeNetwork({ iface: 'en0', mode, transmitRate: 1200 }))
+    ).toMatchObject({
       iface: 'en0',
       ssid: 'Home',
-      mode: 'station',
-      tx_rate: 1200,
-      frequency: 5180
+      mode: expected,
+      tx_rate: 1200
     });
   });
 });
@@ -159,11 +167,11 @@ describe('isRedacted', () => {
 
 describe('locationPermissionError', () => {
   it('carries a code, the redacted results and the location status', () => {
-    const networks = [transformNetwork(nativeNetwork({ ssid: null }))];
+    const networks = [toNetwork(nativeNetwork({ ssid: null }))];
     const authorization = { status: 'denied', servicesEnabled: true };
     const error = locationPermissionError(networks, authorization);
 
-    expect(error.code).toBe(LOCATION_PERMISSION_CODE);
+    expect(error.code).toBe('WIFI_LOCATION_PERMISSION');
     expect(error.networks).toBe(networks);
     expect(error.locationAuthorization).toBe(authorization);
     expect(error.message).toContain('status: denied');

@@ -47,19 +47,16 @@ describe('networksetup commands', () => {
     });
   });
 
-  it.each([undefined, null])(
-    'leaves out the password for open networks (%s)',
-    password => {
-      expect(connectCommand('en0', { ssid: 'foo', password }).args).toEqual([
-        '-setairportnetwork',
-        'en0',
-        'foo'
-      ]);
-    }
-  );
+  it('leaves out the password for open networks', () => {
+    expect(connectCommand('en0', { ssid: 'foo' }).args).toEqual([
+      '-setairportnetwork',
+      'en0',
+      'foo'
+    ]);
+  });
 
   it('builds the delete command', () => {
-    expect(deleteCommand('en2', { ssid: 'foo' })).toEqual({
+    expect(deleteCommand('en2', 'foo')).toEqual({
       cmd: '/usr/sbin/networksetup',
       args: ['-removepreferredwirelessnetwork', 'en2', 'foo']
     });
@@ -89,25 +86,27 @@ describe('parseConnect', () => {
     expect(error).toMatchObject({ code: 'WIFI_AUTH_FAILED' });
   });
 
-  it('gives other failures no code', () => {
+  it.each([
+    ['Could not find network foo.', 'WIFI_NOT_FOUND'],
+    ['Failed to join network foo.\nError: -3905  tmpErr', 'WIFI_TIMEOUT'],
+    // A name that looks like an error number
+    ['Failed to join network Error: -3912.\nError: -3900  x', 'WIFI_FAILED']
+  ])('explains "%s"', (output, code) => {
     let error;
     try {
-      parseConnect(
-        'Failed to join network Error: -3912.\nError: -3900  tmpErr'
-      );
+      parseConnect(output);
     } catch (e) {
       error = e;
     }
-    expect(error.message).toMatch('tmpErr');
-    expect(error.code).toBeUndefined();
+    expect(error).toMatchObject({ code, message: output });
   });
 });
 
 describe('parseDelete', () => {
   it('throws when the network is not saved', async () => {
     const output = await unlog(log('delete-01.log'));
-    expect(() => parseDelete(output)).toThrow(
-      'Network SSID was not found in the preferred networks list'
+    expect(() => parseDelete(output, 'SSID')).toThrow(
+      '"SSID" is not a saved network'
     );
   });
 

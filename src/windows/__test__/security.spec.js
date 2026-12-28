@@ -1,4 +1,15 @@
-const { securityFromElements, securityFromAlgorithms } = require('../security');
+const { createNetwork } = require('../../utils/network');
+const security = require('../security');
+
+// As an app sees them
+const toShared = found => {
+  const { security, security_flags } = createNetwork(found);
+  return { security, security_flags };
+};
+const securityFromElements = (...args) =>
+  toShared(security.securityFromElements(...args));
+const securityFromAlgorithms = connection =>
+  toShared(security.securityFromAlgorithms(connection));
 
 const element = (id, data) =>
   Buffer.from([id, data.length / 2]).toString('hex') + data;
@@ -31,7 +42,8 @@ describe('securityFromElements', () => {
     ],
     ['WPA2 Enterprise', rsn([4], [1]), 'WPA2-Enterprise', ['CCMP']],
     ['WPA3 Enterprise 192', rsn([9], [12]), 'WPA3-Enterprise', ['GCMP-256']],
-    ['OWE', rsn([4], [18]), 'OWE', ['CCMP']]
+    ['OWE', rsn([4], [18]), 'OWE', ['CCMP']],
+    ['an unknown key management', rsn([4], [99]), 'unknown', ['CCMP']]
   ])('reads %s', (_, elements, security, flags) => {
     expect(securityFromElements(NAME + elements, true)).toEqual({
       security,
@@ -46,7 +58,7 @@ describe('securityFromElements', () => {
 
   it('tells open networks from WEP by the privacy bit', () => {
     expect(securityFromElements(NAME, false)).toEqual({
-      security: 'NONE',
+      security: 'none',
       security_flags: []
     });
     expect(securityFromElements(NAME, true).security).toBe('WEP');
@@ -54,7 +66,7 @@ describe('securityFromElements', () => {
 
   it('ignores other vendor elements', () => {
     const wmm = element(221, `${WPA}0201010000`);
-    expect(securityFromElements(NAME + wmm, false).security).toBe('NONE');
+    expect(securityFromElements(NAME + wmm, false).security).toBe('none');
   });
 
   it('survives cut off elements', () => {
@@ -68,7 +80,7 @@ describe('securityFromElements', () => {
     expect(
       securityFromElements(element(48, `0100${RSN}04ffff${RSN}04`), true)
         .security
-    ).toBe('WEP');
+    ).toBe('unknown');
   });
 });
 
@@ -76,7 +88,7 @@ describe('securityFromAlgorithms', () => {
   it.each([
     [{ auth: 7, cipher: 4, secured: true }, 'WPA2', ['CCMP']],
     [{ auth: 9, cipher: 4, secured: true }, 'WPA3', ['CCMP']],
-    [{ auth: 1, cipher: 0, secured: false }, 'NONE', []],
+    [{ auth: 1, cipher: 0, secured: false }, 'none', []],
     [{ auth: 1, cipher: 0x101, secured: true }, 'WEP', ['WEP']],
     [{ auth: 99, cipher: 99, secured: true }, 'unknown', []]
   ])('names %j', (algorithms, security, flags) => {

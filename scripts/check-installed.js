@@ -13,7 +13,6 @@ const [name] = Object.keys(dependencies);
 const installed = path.join(project, 'node_modules', name);
 
 const wifi = require(installed);
-wifi.init({ iface: null });
 for (const method of [
   'scan',
   'connect',
@@ -29,6 +28,7 @@ const ADDON_FUNCTIONS = {
     'currentConnections',
     'disconnect',
     'defaultInterfaceName',
+    'isPoweredOn',
     'locationAuthorization',
     'requestLocationPermission'
   ],
