@@ -1,29 +1,9 @@
-<!--- Provide a general summary of your changes in the Title above -->
+<!-- See CONTRIBUTING.md -->
 
-<!--- Remember to follow CONTRIBUTING.md guidelines otherwise your pull request will be refused -->
+## What and why
 
-## Description
+<!-- What changes for users, and which issue it fixes, if any -->
 
-<!--- Describe your changes in detail -->
+## How it was tested
 
-## Motivation and Context
-
-<!--- Why is this change required? What problem does it solve? -->
-<!--- If it fixes an open issue, please link to the issue here. -->
-
-## Usage examples
-
-<!--- Provide examples of intended usage -->
-
-## How Has This Been Tested?
-
-<!--- Please describe in detail how you tested your changes. -->
-
-## Types of changes
-
-<!--- What types of changes does your code introduce? Put an `x` in all the boxes that apply: -->
-
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to change)
-- [ ] Refactorization (non-functional change which improve code readibility)
+<!-- On which systems, and with real Wi-Fi or only the automatic tests? -->

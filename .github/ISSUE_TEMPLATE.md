@@ -40,5 +40,5 @@
 <!--- Include as many relevant details about the environment you experienced the bug in -->
 
 - OS:
-- node-wifi version
+- node-native-wifi version:
 - wifi card: (on linux, use command `lspci | egrep -i --color 'network|ethernet'`)

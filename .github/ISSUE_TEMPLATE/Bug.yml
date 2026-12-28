@@ -1,71 +1,49 @@
-name: Bug Report
-description: Create a report to help us improve node-wifi
-title: '[Bug]: unexpected behavior'
-labels: [Bug]
+name: Bug report
+description: Something does not work
+title: '[Bug]: '
+labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
         **Network names missing on macOS, or a `WIFI_LOCATION_PERMISSION` error?** Check first that your app declares `NSLocationUsageDescription`, has the `com.apple.security.personal-information.location` entitlement if it uses the hardened runtime or the App Sandbox, and calls `wifi.requestLocationPermission()`. The README section "macOS and Location permission" explains each step.
   - type: textarea
-    id: expectedBehavior
+    id: problem
     attributes:
-      label: Expected behavior
-      description: Tell us what should happen
-    validations:
-      required: true
-  - type: textarea
-    id: currentBehavior
-    attributes:
-      label: Current behavior
-      description: tell us what happens instead of the expected behavior
-    validations:
-      required: true
-  - type: checkboxes
-    id: features
-    attributes:
-      label: Which are the affected features
-      options:
-        - label: node API
-          required: false
-  - type: dropdown
-    id: operatingSystem
-    attributes:
-      label: Which is your operating system?
-      options:
-        - Linux
-        - MacOS
-        - Windows
-    validations:
-      required: true
-  - type: textarea
-    id: operatingSystemDetails
-    attributes:
-      label: Environment
-      description: Include as many relevant details about the environment you experienced the bug in
-      placeholder: ex. raspbian, electron, wifi card version
-    validations:
-      required: false
-  - type: input
-    id: version
-    attributes:
-      label: Version of node-wifi
-      description: What is the npm version of node-wifi
-      placeholder: ex. 2.0.1
+      label: What happened, and what did you expect?
+      description: Include the error's `code` and message. Remove network names and passwords.
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps to Reproduce
-      description: List the steps to reproduce the bug
+      label: Steps to reproduce
+      description: The shortest code that shows it
+      render: javascript
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of node-native-wifi, the operating system, and Node.js or Electron. On Linux also `nmcli --version`.
+      placeholder: node-native-wifi 1.0.0, Windows 11 24H2, Electron 34
     validations:
       required: true
   - type: textarea
-    id: solution
+    id: details
     attributes:
-      label: Solutions
-      description: Not obligatory, but suggest a fix/reason for the bug, or ideas how to implement the addition or change
-      placeholder: 1. 2. 3. 4.
+      label: Anything else
+      description: Such as the Wi-Fi adapter, the kind of network, or the report of the device test (see CONTRIBUTING.md)
     validations:
-      required: true
+      required: false

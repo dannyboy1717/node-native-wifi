@@ -1,92 +1,46 @@
-# Contributing to Node-wifi
+# Contributing
 
-:+1::tada: First off, thanks for taking the time to contribute! :tada::+1:
+Thank you for helping. Bug reports from real computers are as useful as code, because Wi-Fi depends so much on the system and the adapter.
 
-## Found an Issue?
+## Reporting a problem
 
-Thank you for reporting any issues you find. We do our best to test and make `node-wifi` as solid as possible, but any reported issue is a real help.
+[Open an issue](https://github.com/dannyboy1717/node-native-wifi/issues) with the version of the package, your operating system and its version, what you did, and the error's `code` and message. If you can, run the [device test](#testing-on-a-real-computer) and attach its report.
 
-Please follow these guidelines when reporting issues:
+## Changing the code
 
-- Provide a title in the format of `<Error> when <Task>`
-- Tag your issue with the tag `bug`
-- Provide a short summary of what you are trying to do
-- Provide the log of the encountered error if applicable
-- Provide the exact version of `node-wifi`.
-- Be awesome and consider contributing a [pull request](#want-to-contribute)
+- For a large change, open an issue first to agree on it.
+- Every function has to behave the same on macOS, Windows and Linux: the same results, in the shape made by `src/utils/network.js`, and the same error codes, from `src/utils/errors.js`. If you change either, update `index.d.ts` and the README too.
+- Add a test for what you fix or add.
+- Before opening a pull request, run:
 
-## Want to contribute?
+```bash
+npm install
+npm test
+npm run test:types
+npm run lint
+npm run format:fix
+```
 
-You consider contributing changes to `node-wifi` – we dig that!
-Please consider these guidelines when filing a pull request:
+- Write commit messages as [conventional commits](https://www.conventionalcommits.org), such as `fix(linux): find renamed connections`.
 
-- Follow the [Coding Rules](#coding-rules)
-- Follow the [Commit Rules](#commit-rules)
-- Make sure you rebased the current master branch when filing the pull request
-- Follow [Test guidelines](#tests)
-- Squash your commits when filing the pull request
-- Provide a short title with a maximum of 100 characters
-- Provide a more detailed description containing
-  _ What you want to achieve
-  _ What you changed
-  _ What you added
-  _ What you removed
-- For significant changes, post also an issue before to know if your idea has a chance to be accepted
-- Consider your development for windows, linux and macOS platforms at the same time
-  because having a module compatible with all platforms is the main concern of `node-wifi`.
+## How it is organized
 
-## Coding Rules
+- `src/wifi.js` is what apps use. It checks the arguments and calls `src/macOS`, `src/windows` or `src/linux`.
+- `src/utils` has what they share.
+- `native/src` has the addons. They only pass on what the system says: decisions are made in JavaScript.
+- `scripts` has tools for development. None of them are in the package.
 
-To keep the code base of commitlint neat and tidy the following rules apply to every change
+## Tests
 
-- `prettier` is king
-- `eslint` is awesome
-- Favor micro library over swiss army knives (rimraf, ncp vs. fs-extra)
-- Be awesome
+`npm test` works on any computer: it does not use Wi-Fi.
 
-> use commands `npm run lint` and `npm run format` to be sure your code
-> respect coding rules.
-
-> You can also use `npm run format:fix` to fix prettier errors
-
-## Commit Rules
-
-To help everyone with understanding the commit history of commitlint the following commit rules are enforced.
-
-- [conventional commits](https://www.conventionalcommits.org/en/v1.0.0-beta.3/)
-- present tense
-- maximum of 100 characters
-- for bugs, includes the github tag of the issue in the description.
-- message format of `$type($scope): $message`
-
-These are the authorized types:
-
-- build
-- ci
-- chore
-- docs
-- feat
-- fix
-- perf
-- refactor
-- revert
-- style
-- test
-
-## Test
-
-If you add a feature or fix a bug, you need to provide a test verifying your
-improvement. You can launch tests using `npm run test`.
-
-If you fix a bug related to a parser, please provide a log of a command standard
-output. For example for a scan, use `node scripts/scan.js > file.log` (Linux) to generate a
-log file. Check unit tests for more details.
+If you fix a bug in reading the output of `nmcli`, add that output as a test. `node scripts/scan.js > file.log` on Linux saves it; look at `src/linux/__logs__` for examples.
 
 CI also runs the Linux functions through the real `nmcli`, against simulated access points. To do the same on a throwaway Ubuntu virtual machine, run `sudo scripts/simulated-wifi/setup.sh` and then `sudo LANG=de_DE.UTF-8 LANGUAGE=de node scripts/simulated-wifi/run.js` (it checks that a German desktop works too). Never use a computer you need: it changes the network setup.
 
 ## Testing on a real computer
 
-Every CI run has a `device-test` artifact: a folder with the packed package and a test that runs every function against real Wi-Fi. Unzip it and follow its `README.txt`. To test your working copy instead, run `node scripts/device-test.js`. It disconnects Wi-Fi several times.
+Every CI run has a `device-test` artifact: a folder with the packed package and a test that runs every function against real Wi-Fi. Unzip it and follow its `README.txt`. To test your working copy instead, run `node scripts/device-test.js`. It disconnects Wi-Fi several times. Its report holds no network names, addresses or passwords.
 
 ## Native addons
 
@@ -97,18 +51,6 @@ The macOS addon is in `native/src/mac_wifi_addon.mm` and the Windows one in `nat
 
 `npm pack` refuses to run unless all of them are there, so CI builds the package: download it from a run's artifacts.
 
-## Versioning
+## Releases
 
-`node-wifi` use [standard-version](https://github.com/conventional-changelog/standard-version) to handle versioning
-automatically. So you just need to follow commit rules and once the maintainer will want to release a version, he will use commands:
-
-```bash
-git pull origin master
-npm run release
-git push --follow-tags origin master && npm publish
-```
-
-> Please do not use these commands if you don't have write capabilities on the repository. We want to
-> have versions synchronized with npm so these commands should be executed in the same time.
-
-**May the force be with you !!**
+Versions follow [semantic versioning](https://semver.org). Add what users will notice to `CHANGELOG.md` in the same pull request.

@@ -1,34 +1,18 @@
-name: Feature Request
-description: Suggest an idea for node-wifi
-title: '[Feat]: unexpected behavior'
+name: Feature request
+description: Suggest an idea for node-native-wifi
+title: '[Feature]: '
 labels: [enhancement]
 body:
   - type: textarea
-    id: pain
+    id: need
     attributes:
-      label: Is your feature request related to a problem? Please describe.
-      description: A clear and concise description of what the problem is.
-      placeholder: Ex. I have an issue when [...]
-    validations:
-      required: false
-  - type: textarea
-    id: solution
-    attributes:
-      label: Describe the solution you'd like
-      description: A clear and concise description of what you want to happen. Add any considered drawbacks.
+      label: What do you need it for?
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: solution
     attributes:
-      label: Describe alternatives you've considered
-      description: A clear and concise description of any alternative solutions or features you've considered.
+      label: What should it do?
+      description: If you know, say how it could work on macOS, Windows and Linux.
     validations:
-      required: false
-  - type: textarea
-    id: plan
-    attributes:
-      label: Teachability, Documentation, Adoption, Migration Strategy
-      description: If you can, explain how users will be able to use this and possibly write out a version the docs.
-    validations:
-      required: false
+      required: true

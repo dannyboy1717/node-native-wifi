@@ -1,46 +1,20 @@
-<div align="center">
-<p>
-<img src="https://raw.githubusercontent.com/friedrith/assets/master/node-wifi/logo.png" alt="node-wifi" />
-<br>
-<br>
-<img src="https://img.shields.io/github/workflow/status/friedrith/node-wifi/build" alt="build" />
-<img src="https://img.shields.io/bundlephobia/min/node-wifi" alt="size" >
-<img src="https://img.shields.io/npm/v/node-wifi?color=green&label=npm%20package" alt= "version">
-</p>
-</div>
+# node-native-wifi
 
-> We think about switching to ES Modules only for next major release. We would like to have your opinion on this. Please consider leave a comment in the [discussion thread](https://github.com/friedrith/node-wifi/discussions/170).
+Wi-Fi for Node.js and Electron on macOS, Windows and Linux: scan for networks, connect, disconnect, see the current connection and forget saved networks.
 
-**I am looking for maintainers who could help me to handle all improvements and
-bug fixes about this project because the hardware/os dependencies make it quite
-hard to test.**
+- The same functions, results and error codes on every system
+- Native addons for macOS and Windows, included ready-built: nothing to compile
+- TypeScript types included
 
-The node-wifi module allows macOS, windows and linux users to interact with surrounding wifi networks through various methods. These methods include scanning for wifi access points and connecting to these access points.
-
-<div align="center">
-
-| Features                      | Linux | Mac | Windows |
-| ----------------------------- | ----- | --- | ------- |
-| Connect                       | ✓     | ✓   | ✓       |
-| Scan                          | ✓     | ✓   | ✓       |
-| List current wifi connections | ✓     | ✓   | ✓       |
-| Disconnect                    | ✓     | ✓   | ✓       |
-| Delete connection information | ✓     | ✓   | ✓       |
-
-</div>
-
-We wish to be clear in saying that this module is inspired from [node-wifi-control](https://github.com/msolters/wifi-control-node) but with some slight modifications to certain functions such as the various OS-specific parsers for terminal output as we noticed that these parsers did not work well on certain operating systems.
-
-> As everything with hardware dependencies, weird behaviors may happen depending of your configuration. You should never hesitate to notify us about a specificity of your OS/Hardware/Wifi card/whatever.
-
----
+It started as a fork of [node-wifi](https://github.com/friedrith/node-wifi). See [Coming from node-wifi](#coming-from-node-wifi).
 
 ## Install
 
 ```bash
-# Use as a module
 npm install node-native-wifi
 ```
+
+It needs Node.js 18 or later.
 
 > **Building a macOS app, for example with Electron?** Your app needs both of these, or macOS hides every network name without showing a dialog or an error:
 >
@@ -149,37 +123,43 @@ The functions have the same names and arguments, so most code works after changi
 - `bssid` and `mac` are lower case.
 - Unknown values are `null`.
 - Errors have a `code`. Use that rather than the message.
+- The types are included, so remove `@types/node-wifi`. `WiFiNetwork` and the other names in it still exist.
 - macOS and Windows need [Location permission](#macos-and-location-permission) to show network names.
 - `deleteConnection` works on Windows, and `disconnect` on macOS.
 
-## Platforms compatibility
+## Supported systems
 
-This project is tested with operating systems:
+|                     | macOS                  | Windows               | Linux                        |
+| ------------------- | ---------------------- | --------------------- | ---------------------------- |
+| Version             | 11 Big Sur or later    | 10 or later           | NetworkManager 1.12 or later |
+| Processor           | Apple silicon, Intel   | x64, ARM64            | any                          |
+| Works through       | CoreWLAN, networksetup | Native Wifi API       | `nmcli`                      |
+| Every function      | ✓                      | ✓                     | ✓                            |
+| Location permission | since macOS 14         | since Windows 11 24H2 | not needed                   |
 
-- macOS Catalina 10.15.5
-- macOS Big Sur 11.5.1
-- linux Ubuntu 18.04.3 LTS
+- **Linux:** most desktop distributions have NetworkManager already. On Debian and Ubuntu the package is `network-manager`.
+- **Windows Server** only has Wi-Fi support after adding its Wireless LAN Service feature.
 
-> Do not hesitate to create a pull request to add the OS you are using.
+Where something is missing, functions reject with `WIFI_NOT_AVAILABLE`.
 
-## Dependencies
+### What has been tested
 
-Linux:
+- macOS 26 on Apple silicon, with real Wi-Fi
+- Windows 11 on x64, with real Wi-Fi
+- Ubuntu 24.04 with NetworkManager 1.46, in every CI run, with simulated access points: open, WPA2, WPA3 and 5 GHz
 
-- NetworkManager 1.12 or later (`nmcli`)
+Not tested yet:
 
-Windows:
+- connecting on an Intel Mac or on Windows ARM64, where only loading the package is tested
+- Linux with a real Wi-Fi adapter
+- WPA3 and 6 GHz networks on macOS and Windows
+- Enterprise (802.1X) networks
+- joining a hidden network
+- Windows 10
 
-- the Native Wifi API, through a native addon included ready-built for x64 and ARM64
+If you use one of these, [tell us](https://github.com/dannyboy1717/node-native-wifi/issues) whether it works. [Testing on a real computer](./CONTRIBUTING.md#testing-on-a-real-computer) explains how to check every function at once.
 
-Windows Server only has Wi-Fi support after adding its Wireless LAN Service feature. Without it, every function rejects with an error.
-
-MacOS (11 Big Sur or later):
-
-- CoreWLAN, through a native addon included ready-built for Apple silicon and Intel, for `scan` and `getCurrentConnections`
-- networksetup, for `connect` and `deleteConnection`
-
-### macOS and Location permission
+## macOS and Location permission
 
 Since macOS 14 Sonoma, macOS only shows Wi-Fi network names (SSID and BSSID) to apps with Location permission. Your app declares why it needs it and decides when to ask:
 
@@ -221,7 +201,7 @@ Without permission, `scan` and `getCurrentConnections` reject with an error whos
 - `networks`: the results with empty `ssid`, `bssid` and `mac` (channel, frequency, signal and security are still filled in)
 - `locationAuthorization`: `{ status, servicesEnabled }`
 
-### Windows and Location permission
+## Windows and Location permission
 
 Since Windows 11 24H2, Windows only lets an app see Wi-Fi networks if the user allows it to use their location. This affects `scan`, `getCurrentConnections` and `connect`. Your app needs no manifest entry or entitlement, but it should decide when to ask:
 
@@ -235,23 +215,10 @@ Windows asks once. After that, the user can change the answer in Settings > Priv
 
 Without permission, those functions reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`, the same as on macOS. Its `networks` is empty, because Windows gives no results at all.
 
-## Contribute
+## Contributing
 
-Please read [development guidelines](./CONTRIBUTING.md) before proposing a pull request.
+See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-## Roadmap
+## License
 
-- [x] add conventional commits
-- [x] plug to travis
-- [x] add github templates
-- [x] add eslint
-- [x] add prettier
-- [x] switch to MIT license
-- [x] generate changelog and release note
-- [x] stdout how to reproduce bug
-- [x] use github actions
-- [ ] add unit tests (in progress)
-- [ ] rewrite the library using ES7 (in progress)
-- [x] harmonize security flags and modes
-- [ ] install commitizen
-- [ ] use xml to stabilize parsers
+[MIT](./LICENSE). Based on [node-wifi](https://github.com/friedrith/node-wifi) by Thibault Friedrich and its contributors.
