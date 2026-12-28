@@ -2,7 +2,7 @@
 
 This project follows [semantic versioning](https://semver.org).
 
-## 1.0.0-beta.2 (not released yet)
+## 1.0.0-beta.2 (2026-12-28)
 
 - macOS: `scan` waits up to ten seconds when macOS is using the Wi-Fi hardware, such as right after the user allows Location. It used to reject with `WIFI_FAILED`.
 - The README explains how to use the package with a bundler and in a packaged Electron app.
