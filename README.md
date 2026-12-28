@@ -217,6 +217,37 @@ Windows asks once. After that, the user can change the answer in Settings > Priv
 
 Without permission, those functions reject with an error whose `code` is `'WIFI_LOCATION_PERMISSION'`, the same as on macOS. Its `networks` is empty, because Windows gives no results at all.
 
+## Bundlers and packaged apps
+
+Vite, webpack and esbuild cannot put a native addon in a bundle. If they bundle this package anyway, functions on macOS and Windows reject with `WIFI_NOT_SUPPORTED`. In an Electron app:
+
+1. Mark `node-native-wifi` as external in the bundler's settings for the main process and its workers.
+2. Ship `node-native-wifi` and `node-gyp-build` in the app's `node_modules`.
+3. Unpack `.node` files from the asar archive.
+
+With Electron Forge and its Vite plugin, which leaves out `node_modules`:
+
+```javascript
+// vite.main.config: a list, because Forge ignores a function here
+build: { rollupOptions: { external: ['node-native-wifi'] } }
+
+// forge.config
+packagerConfig: { asar: { unpack: '**/*.node' } },
+hooks: {
+  packageAfterCopy: async (config, buildPath) => {
+    for (const name of ['node-native-wifi', 'node-gyp-build']) {
+      await fs.promises.cp(
+        path.resolve('node_modules', name),
+        path.join(buildPath, 'node_modules', name),
+        { recursive: true }
+      );
+    }
+  }
+}
+```
+
+It also works in a worker thread, which keeps slow calls out of the main process.
+
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md).
