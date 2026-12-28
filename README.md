@@ -242,6 +242,8 @@ Without permission, those functions reject with an error whose `code` is `'WIFI_
 
 On macOS, always give the password of a protected network, even if it is already saved: macOS does not look it up for `connect`.
 
+After `disconnect`, macOS does not rejoin that network by itself for a while, the same as when the user leaves it from the Wi-Fi menu. It may join another saved network.
+
 On Windows and Linux:
 
 - If the network is already saved, the saved password is tried first. The one you gave is only used, and saved, if that one is refused.

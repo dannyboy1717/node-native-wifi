@@ -311,8 +311,9 @@ Napi::Value CurrentConnections(const Napi::CallbackInfo &info) {
     return promise;
 }
 
-// Leaves the current network. Saved networks are kept, so macOS may rejoin
-// one later on its own.
+// Leaves the current network, which stays saved. macOS takes this as the user
+// choosing to leave, so it stops rejoining that network by itself for now, but
+// it may join another saved one.
 Napi::Value Disconnect(const Napi::CallbackInfo &info) {
     Napi::Env env = info.Env();
     @autoreleasepool {

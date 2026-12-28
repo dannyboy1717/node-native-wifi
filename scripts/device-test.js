@@ -386,11 +386,12 @@ const testSavedPassword = async ({ ssid, password }) => {
         )
       : join(name, { ssid });
 
-  await leave('disconnect again');
+  // Not on macOS: it does not rejoin a network that an app disconnected from.
+  if (!isMac) await leave('disconnect again');
   const before = await useSaved('a saved network needs no password');
   if (!password) return;
 
-  await leave('disconnect before a wrong password');
+  if (!isMac) await leave('disconnect before a wrong password');
   await step('a wrong password for a saved network', () =>
     wifi.connect({ ssid, password: WRONG_PASSWORD }).then(
       () => ({ outcome: 'connected' }),
@@ -401,8 +402,10 @@ const testSavedPassword = async ({ ssid, password }) => {
       })
     )
   );
-  await wifi.disconnect().catch(() => {});
-  await waitForConnection(false, 5);
+  if (!isMac) {
+    await wifi.disconnect().catch(() => {});
+    await waitForConnection(false, 5);
+  }
   if (before.ok) {
     await useSaved('the saved password still works after that');
   }
