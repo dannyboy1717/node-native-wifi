@@ -32,16 +32,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Not macos-latest: GitHub often has too few Apple silicon Macs, and
-        # cancels jobs that wait for one. These tests do not depend on it.
-        os: [macos-15-intel, windows-latest, ubuntu-latest]
+        # The prebuild job runs these on a Mac: GitHub cancels jobs when it has
+        # no Mac free, so this workflow uses as few as it can.
+        os: [windows-latest, ubuntu-latest]
         # The oldest supported version and the current LTS
         node: [18, 24]
-        # Mac runners can run out. These tests use no Mac features, and the
-        # install job checks Node 18 on a Mac.
-        exclude:
-          - os: macos-15-intel
-            node: 18
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -84,6 +79,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - if: runner.os == 'macOS'
+        run: npm test
       # Shows compiler errors on the run's summary page
       - run: echo "::add-matcher::.github/problem-matchers.json"
       - run: npm run prebuilds
@@ -129,7 +126,14 @@ jobs:
       matrix:
         os: [macos-15-intel, windows-latest, ubuntu-latest]
         node: [18, 24]
+        # One Mac checks both versions
+        exclude:
+          - os: macos-15-intel
+            node: 18
         include:
+          - os: macos-15-intel
+            node: 24
+            also: 18
           # Node.js has no Windows ARM version before 20
           - os: windows-11-arm
             node: 24
@@ -152,20 +156,28 @@ jobs:
         with:
           name: package
           path: tarball
-      - run: |
-          mkdir project
-          cd project
-          npm init -y
-          npm install ../tarball/*.tgz
-          node ../repo/scripts/check-installed.js
       - uses: actions/download-artifact@v8
         with:
           name: device-test
           path: device-test
-      # There is no Wi-Fi here, so its checks fail. It must still finish and
-      # save a report.
-      - run: |
-          cd device-test
+      # There is no Wi-Fi here, so the checks of the device test fail. It must
+      # still finish and save a report.
+      - run: &check-package |
+          mkdir "node-$(node -p process.versions.node)"
+          cd "node-$(node -p process.versions.node)"
+          mkdir project
+          cp -R ../device-test device-test
+          cd project
+          npm init -y
+          npm install ../../tarball/*.tgz
+          node ../../repo/scripts/check-installed.js
+          cd ../device-test
           npm install
           node device-test.js --read-only --no-request
           cat device-test-report-*.json
+      - if: matrix.also
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.also }}
+      - if: matrix.also
+        run: *check-package
