@@ -36,7 +36,11 @@ const CODES_BY_OUTPUT = [
   [/ is not a Wi-Fi interface/, 'WIFI_NOT_AVAILABLE']
 ];
 
-const failure = output => {
+// macOS can report the same failure twice in a row.
+const once = output => output.replace(/^([\s\S]+?)\s*\1$/, '$1');
+
+const failure = text => {
+  const output = once(text);
   const [, code = 'WIFI_FAILED'] =
     CODES_BY_OUTPUT.find(([pattern]) => pattern.test(output)) || [];
   return wifiError(code, output);

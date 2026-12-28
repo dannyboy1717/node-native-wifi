@@ -100,6 +100,17 @@ describe('parseConnect', () => {
     }
     expect(error).toMatchObject({ code, message: output });
   });
+
+  it('does not repeat a failure that macOS reports twice', () => {
+    const output = 'Failed to join network foo.\nError: -3912  Refused.';
+    let error;
+    try {
+      parseConnect(output + output);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toMatchObject({ code: 'WIFI_AUTH_FAILED', message: output });
+  });
 });
 
 describe('parseDelete', () => {

@@ -102,6 +102,8 @@ Functions never throw: they reject, or give the callback an error. Its `code` is
 
 On macOS, always give the password of a protected network, even if it is already saved: macOS does not look it up for `connect`. The password is briefly visible to other users logged in to the same Mac, in its list of running programs, because Apple's `networksetup` only takes it that way. This is not so on Windows and Linux.
 
+macOS can take almost a minute to refuse a wrong password, so show that your app is still connecting.
+
 After `disconnect`, macOS does not rejoin that network by itself for a while, the same as when the user leaves it from the Wi-Fi menu. It may join another saved network.
 
 On Windows and Linux:
