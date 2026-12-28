@@ -1,6 +1,6 @@
 {
   "name": "node-native-wifi",
-  "version": "2.0.16",
+  "version": "1.0.0-beta.1",
   "description": "Wi-Fi for Node.js and Electron on macOS, Windows and Linux: scan, connect, disconnect and manage saved networks",
   "keywords": [
     "wifi",
