@@ -4,7 +4,7 @@
 
 const assert = require('assert');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const { inspect } = require('util');
 const { command } = require('../../src/linux/access-points');
 const english = require('../../src/env');
@@ -83,11 +83,14 @@ const main = async () => {
   let networks = [];
 
   await step('this desktop is German', () => {
-    const answer = execFileSync('nmcli', ['radio', 'wifi'], {
-      encoding: 'utf8'
-    }).trim();
-    results.push(`  nmcli says: ${answer}`);
-    assert.notStrictEqual(answer, 'enabled');
+    const ask = (...args) => {
+      const { stdout, stderr } = spawnSync('nmcli', args, { encoding: 'utf8' });
+      return `${stdout}${stderr}`.trim();
+    };
+    const missing = ask('device', 'show', 'wlan99');
+    const states = ask('--terse', '--fields', 'type,state', 'device', 'status');
+    results.push(`  nmcli says: ${missing} ${states.replace(/\n/g, ' ')}`);
+    assert.doesNotMatch(missing, /Error/);
   });
   await step('scan finds every access point', async () => {
     const started = Date.now();
@@ -253,6 +256,7 @@ const main = async () => {
     }
   });
   await step('init limits functions to one interface', async () => {
+    await joins({ ssid: OPEN })();
     const [{ iface }] = await wifi.getCurrentConnections();
     wifi.init({ iface });
     assert.strictEqual((await wifi.scan()).length > 0, true);

@@ -44,6 +44,11 @@ describe('errorFromOutput', () => {
     });
   });
 
+  it('leaves out the hint about the system log', () => {
+    const output = "Error: It failed\nHint: use 'journalctl -xe' for more.\n";
+    expect(errorFromOutput(output).message).toBe('It failed');
+  });
+
   it('ignores other output', () => {
     expect(errorFromOutput('Device wlan0 successfully activated')).toBeNull();
     expect(errorFromOutput(undefined)).toBeNull();

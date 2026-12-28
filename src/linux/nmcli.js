@@ -46,7 +46,10 @@ const CODES_BY_MESSAGE = [
 // nmcli prints its errors as "Error: ...", on stderr and sometimes stdout.
 const errorFromOutput = output => {
   if (!output || !output.includes('Error: ')) return null;
-  const message = output.replace('Error: ', '').trim();
+  const message = output
+    .replace('Error: ', '')
+    .replace(/^Hint: .*$/m, '') // how to read the system's log
+    .trim();
   const [, code = 'WIFI_FAILED'] =
     CODES_BY_MESSAGE.find(([pattern]) => pattern.test(message)) || [];
   return wifiError(code, message);
