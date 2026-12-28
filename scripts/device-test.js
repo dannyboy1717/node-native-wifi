@@ -113,15 +113,40 @@ const summarize = networks => {
   };
 };
 
+// Written after every step, so that even a crash leaves a report.
+const started = new Date().toISOString();
+const reportFile = path.join(
+  reportFolder,
+  `device-test-report-${started.slice(0, 19).replace(/\D/g, '-')}.json`
+);
+const writeReport = finished => {
+  const report = {
+    date: started,
+    finished,
+    build: bundle.build || 'source',
+    options: process.argv.slice(2),
+    platform: process.platform,
+    release: os.release(),
+    arch: process.arch,
+    node: process.version,
+    launchedBy: process.env.__CFBundleIdentifier,
+    steps
+  };
+  fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+};
+
 // Runs one step and records it. `check` returns a problem as text, or nothing.
 const step = async (name, run, check = () => undefined) => {
-  const started = Date.now();
+  const startTime = Date.now();
   const record = { name };
+  steps.push(record);
+  writeReport(false);
   try {
     record.result = await run();
     record.problem = check(record.result);
   } catch (error) {
     record.problem = scrub(error.message.split('\n')[0]);
+    record.message = scrub(error.message);
     record.code = error.code;
     if (error.networks) record.redacted = summarize(error.networks);
     if (error.locationAuthorization) {
@@ -129,8 +154,8 @@ const step = async (name, run, check = () => undefined) => {
     }
   }
   record.ok = !record.problem;
-  record.ms = Date.now() - started;
-  steps.push(record);
+  record.ms = Date.now() - startTime;
+  writeReport(false);
   console.log(`${record.ok ? 'PASS' : 'FAIL'}  ${name}`);
   if (record.problem) console.log(`      ${record.problem}`);
   if (record.result && record.result.note) {
@@ -167,16 +192,20 @@ const networksetup = (...args) =>
     );
   });
 
-// Last resort: switching Wi-Fi off and on makes macOS join a saved network.
-const restoreConnection = async () => {
-  if (await waitForConnection(true, 5)) return true;
-  if (!isMac) return false;
-  console.log('Not connected. Switching Wi-Fi off and on to rejoin...');
+// Makes macOS join a saved network by itself.
+const restartWifi = async () => {
   const iface = getNative().defaultInterfaceName();
   await networksetup('-setairportpower', iface, 'off');
   await sleep(2000);
   await networksetup('-setairportpower', iface, 'on');
   return waitForConnection(true, 30);
+};
+
+const restoreConnection = async () => {
+  if (await waitForConnection(true, 5)) return true;
+  if (!isMac) return false;
+  console.log('Not connected. Switching Wi-Fi off and on to rejoin...');
+  return restartWifi();
 };
 
 // Passes only if the call says that Location permission is missing.
@@ -229,9 +258,12 @@ const testUnknownNetwork = () =>
 
 // Resolves with whether network names stay hidden.
 const testLocation = async () => {
-  await step('location status before', () =>
-    isMac ? getNative().locationAuthorization() : getNative().wifiAccess()
-  );
+  await step('location status before', async () => {
+    const status = isMac
+      ? (await getNative().locationAuthorization()).status
+      : await getNative().wifiAccess();
+    return { status, note: `Status: ${status}` };
+  });
   if (noRequest) return false;
 
   if (!denied) {
@@ -342,8 +374,20 @@ const testAsNewNetwork = async ({ ssid, password }) => {
 // Systems may refuse the wrong password or use the saved one instead. Either
 // is fine, as long as the saved one works afterwards.
 const testSavedPassword = async ({ ssid, password }) => {
+  // connect() always needs the password on macOS, so there it is macOS that
+  // has to use the saved one.
+  const useSaved = name =>
+    isMac
+      ? step(
+          `${name} (Wi-Fi off and on)`,
+          async () => ({ connected: await restartWifi() }),
+          ({ connected }) =>
+            connected ? undefined : 'macOS did not rejoin within 30 seconds'
+        )
+      : join(name, { ssid });
+
   await leave('disconnect again');
-  const before = await join('a saved network needs no password', { ssid });
+  const before = await useSaved('a saved network needs no password');
   if (!password) return;
 
   await leave('disconnect before a wrong password');
@@ -360,7 +404,7 @@ const testSavedPassword = async ({ ssid, password }) => {
   await wifi.disconnect().catch(() => {});
   await waitForConnection(false, 5);
   if (before.ok) {
-    await join('the saved password still works after that', { ssid });
+    await useSaved('the saved password still works after that');
   }
 };
 
@@ -459,29 +503,13 @@ const runTests = async () => {
 };
 
 const saveReport = () => {
-  const date = new Date().toISOString();
-  const file = path.join(
-    reportFolder,
-    `device-test-report-${date.slice(0, 19).replace(/\D/g, '-')}.json`
-  );
-  const report = {
-    date,
-    build: bundle.build || 'source',
-    options: process.argv.slice(2),
-    platform: process.platform,
-    release: os.release(),
-    arch: process.arch,
-    node: process.version,
-    launchedBy: process.env.__CFBundleIdentifier,
-    steps
-  };
-  fs.writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+  writeReport(true);
 
   const failed = steps.filter(({ ok }) => ok === false).length;
   console.log(
     failed ? `\n${failed} checks failed.` : '\nEvery check that ran passed.'
   );
-  console.log(`Report saved to ${file}`);
+  console.log(`Report saved to ${reportFile}`);
   if (strict && failed) process.exitCode = 1;
 };
 
