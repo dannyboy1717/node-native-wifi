@@ -20,23 +20,21 @@ using winrt::Windows::Security::Authorization::AppCapabilityAccess::AppCapabilit
 
 constexpr auto kAnswerTimeout = std::chrono::seconds(60);
 
-class ComApartment {
-public:
-    ComApartment() : initialized_(SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {}
-    ~ComApartment() {
-        if (initialized_) CoUninitialize();
-    }
-    ComApartment(const ComApartment&) = delete;
-    ComApartment& operator=(const ComApartment&) = delete;
-
-private:
-    bool initialized_;
-};
+// Lets every worker thread use WinRT, for as long as the process runs. C++/WinRT
+// keeps pointers to the classes it has used, and closing the last apartment
+// unloads the code behind them: the next call would crash.
+void KeepWinRtLoaded() {
+    static const HRESULT result = [] {
+        CO_MTA_USAGE_COOKIE cookie = nullptr;
+        return CoIncrementMTAUsage(&cookie);
+    }();
+    (void)result;
+}
 
 }  // namespace
 
 std::string WifiAccess() {
-    ComApartment apartment;
+    KeepWinRtLoaded();
     try {
         switch (AppCapability::Create(L"wiFiControl").CheckAccess()) {
             case AppCapabilityAccessStatus::Allowed: return "allowed";
@@ -52,7 +50,7 @@ std::string WifiAccess() {
 }
 
 std::string RequestWifiAccess() {
-    ComApartment apartment;
+    KeepWinRtLoaded();
     try {
         auto request = WiFiAdapter::RequestAccessAsync();
         if (request.wait_for(kAnswerTimeout) != AsyncStatus::Completed) {

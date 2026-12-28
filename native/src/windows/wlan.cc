@@ -228,6 +228,22 @@ std::optional<T> QueryNumber(HANDLE handle, const GUID& guid, WLAN_INTF_OPCODE o
     return *value.Get();
 }
 
+// Windows says "not supported" when automatic configuration is turned off for
+// the adapter, because it then leaves finding networks to other software.
+void CheckList(HANDLE handle, const GUID& guid, const char* operation, DWORD error) {
+    if (error == ERROR_NOT_SUPPORTED) {
+        const auto enabled = QueryNumber<BOOL>(handle, guid, wlan_intf_opcode_autoconf_enabled);
+        if (enabled && !*enabled) {
+            const std::string alias = InterfaceAlias(guid);
+            throw WlanError("WIFI_NOT_AVAILABLE", operation,
+                            "Automatic configuration is turned off for the Wi-Fi adapter \"" + alias +
+                                "\", so Windows does not list networks. An administrator can turn it on with: "
+                                "netsh wlan set autoconfig enabled=yes interface=\"" + alias + "\"");
+        }
+    }
+    Check(operation, error);
+}
+
 }  // namespace
 
 std::vector<Interface> ListInterfaces() {
@@ -271,8 +287,8 @@ std::vector<Bss> ListBss(const std::string& interfaceId) {
     const GUID guid = ParseGuid(interfaceId);
     Session session;
     WlanMemory<WLAN_BSS_LIST> list;
-    Check("WlanGetNetworkBssList",
-          WlanGetNetworkBssList(session.Handle(), &guid, nullptr, dot11_BSS_type_any, FALSE, nullptr, list.Out()));
+    CheckList(session.Handle(), guid, "WlanGetNetworkBssList",
+              WlanGetNetworkBssList(session.Handle(), &guid, nullptr, dot11_BSS_type_any, FALSE, nullptr, list.Out()));
 
     std::vector<Bss> result;
     for (DWORD i = 0; i < list->dwNumberOfItems; ++i) {
@@ -296,8 +312,8 @@ std::vector<Network> ListNetworks(const std::string& interfaceId) {
     const GUID guid = ParseGuid(interfaceId);
     Session session;
     WlanMemory<WLAN_AVAILABLE_NETWORK_LIST> list;
-    Check("WlanGetAvailableNetworkList",
-          WlanGetAvailableNetworkList(session.Handle(), &guid, 0, nullptr, list.Out()));
+    CheckList(session.Handle(), guid, "WlanGetAvailableNetworkList",
+              WlanGetAvailableNetworkList(session.Handle(), &guid, 0, nullptr, list.Out()));
 
     std::vector<Network> result;
     for (DWORD i = 0; i < list->dwNumberOfItems; ++i) {
