@@ -34,6 +34,11 @@ jobs:
         os: [macos-15-intel, windows-latest, ubuntu-latest]
         # The oldest supported version and the current LTS
         node: [18, 24]
+        # Mac runners can run out. These tests use no Mac features, and the
+        # install job checks Node 18 on a Mac.
+        exclude:
+          - os: macos-15-intel
+            node: 18
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
