@@ -1,6 +1,7 @@
 // Runs every function against the access points from setup.sh, through the real
 // nmcli and NetworkManager, as on a desktop set to German:
 // sudo LANG=de_DE.UTF-8 LANGUAGE=de node scripts/simulated-wifi/run.js
+// With --wifi-off it only tests that, and breaks the simulation.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -275,6 +276,17 @@ const main = async () => {
     }
     wifi.init();
   });
+  await step('a stopped NetworkManager is explained', async () => {
+    execFileSync('systemctl', ['stop', 'NetworkManager']);
+    for (const call of [wifi.scan, wifi.disconnect]) {
+      await assert.rejects(call(), { code: 'WIFI_NOT_AVAILABLE' });
+    }
+  });
+};
+
+// On its own, after everything else: this switches off the access points too,
+// and they do not come back.
+const testWifiOff = async () => {
   await step('Wi-Fi being switched off is explained', async () => {
     nmcli('radio', 'wifi', 'off');
     try {
@@ -286,12 +298,6 @@ const main = async () => {
       await wifi.disconnect();
     } finally {
       nmcli('radio', 'wifi', 'on');
-    }
-  });
-  await step('a stopped NetworkManager is explained', async () => {
-    execFileSync('systemctl', ['stop', 'NetworkManager']);
-    for (const call of [wifi.scan, wifi.disconnect]) {
-      await assert.rejects(call(), { code: 'WIFI_NOT_AVAILABLE' });
     }
   });
 };
@@ -308,7 +314,8 @@ if (!isSimulated) {
   process.exit(1);
 }
 
-main()
+const test = process.argv.includes('--wifi-off') ? testWifiOff : main;
+test()
   .catch(error => {
     process.exitCode = 1;
     results.push(`Stopped: ${error.stack}`);

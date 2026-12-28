@@ -65,6 +65,7 @@ jobs:
           fi
       - run: sudo --preserve-env=GITHUB_ACTIONS LANG=de_DE.UTF-8 LANGUAGE=de "$(which node)" scripts/simulated-wifi/run.js
       - run: sudo --preserve-env=GITHUB_ACTIONS NODE="$(which node)" scripts/simulated-wifi/device-test.sh
+      - run: sudo --preserve-env=GITHUB_ACTIONS "$(which node)" scripts/simulated-wifi/run.js --wifi-off
 
   prebuild:
     strategy:
